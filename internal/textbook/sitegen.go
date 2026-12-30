@@ -128,6 +128,6 @@ func aiManifest(site PublicSite) string {
 	fmt.Fprintf(&b, "## 使用建议\n\n")
 	fmt.Fprintf(&b, "1. 找书：按 stage → subject → edition 过滤在架教材（active=true），不要用字符串猜字段。\n")
 	fmt.Fprintf(&b, "2. 引用：优先给出 official_page_url，不把 upstream_md5 或 upstream_size 当作已验证的本地哈希。\n")
-	fmt.Fprintf(&b, "3. 取文件：现行公开 PDF 可直接使用 metadata.official_pdf_url；历史对象与批量下载需由使用者在自己的电脑上运行本项目的本地客户端，主动用官方 App 扫码登录。不要把登录态写入提示词、Issue 或仓库；本站不代取、不保存登录态。\n")
+	fmt.Fprintf(&b, "3. 取文件：现行公开 PDF 可直接使用 metadata.official_pdf_url；历史对象是否可取得由官方平台决定，请通过官方入口或获得授权的工具自行取用。本站只保存公开元数据，不保存登录态，也不代取文件。\n")
 	return b.String()
 }

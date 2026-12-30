@@ -32,16 +32,15 @@ func (o *SyncOptions) applyDefaults() {
 	if o.ChangesPath == "" {
 		o.ChangesPath = "state/changes.json"
 	}
-	if o.SiteDir == "" {
-		o.SiteDir = "site"
-	}
 	if o.ReportPath == "" {
 		o.ReportPath = ".sync/report.json"
 	}
 }
 
 // Run fetches the official catalogue and details, updates the metadata index,
-// and regenerates the public site. It never downloads a textbook PDF.
+// and (when SiteDir is set) regenerates the public data. It never downloads a
+// textbook PDF. The CLI keeps SiteDir empty so GitHub Actions can separate the
+// cheap metadata refresh from the site build.
 func Run(ctx context.Context, opts SyncOptions) (report *Report, err error) {
 	opts.applyDefaults()
 	started := time.Now().UTC().Truncate(time.Second)
@@ -234,8 +233,10 @@ func Run(ctx context.Context, opts SyncOptions) (report *Report, err error) {
 			return report, err
 		}
 	}
-	if err := generateSite(next, changes, opts.SiteDir); err != nil {
-		return report, err
+	if opts.SiteDir != "" {
+		if err := generateSite(next, changes, opts.SiteDir); err != nil {
+			return report, err
+		}
 	}
 	report.Changed = stateChanged || len(newEvents) > 0
 	report.Success = len(report.Failures) == 0

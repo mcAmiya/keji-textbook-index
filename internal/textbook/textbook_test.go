@@ -355,7 +355,7 @@ func TestGenerateSitePublishesMetadataOnlyContract(t *testing.T) {
 		t.Fatalf("changes.js is malformed: %s", changeJS)
 	}
 	llms, _ := os.ReadFile(filepath.Join(dir, "llms.txt"))
-	for _, want := range []string{"# 课迹 · 电子教材目录与版本", "不托管、不镜像、不备份 PDF", "schema_version", "official_pdf_url", "active=true", "官方 App 扫码登录"} {
+	for _, want := range []string{"# 课迹 · 电子教材目录与版本", "不托管、不镜像、不备份 PDF", "schema_version", "official_pdf_url", "active=true", "通过官方入口或获得授权的工具自行取用"} {
 		if !strings.Contains(string(llms), want) {
 			t.Errorf("llms.txt missing %q", want)
 		}
@@ -753,6 +753,58 @@ func TestRunTracksMetadataVersionsWithdrawalsAndFailures(t *testing.T) {
 	}
 	if f.pdfHits != 0 {
 		t.Fatalf("whole lifecycle requested PDF assets: %d", f.pdfHits)
+	}
+}
+
+func TestBuildSiteUsesStoredMetadataWithoutCompilingDuringSync(t *testing.T) {
+	f := newFixtureServer(t)
+	r := f.newRun(t)
+	r.opts.SiteDir = ""
+	report, err := Run(context.Background(), r.opts)
+	if err != nil || !report.Success {
+		t.Fatalf("metadata sync failed: %+v, %v", report, err)
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, "site")); !os.IsNotExist(err) {
+		t.Fatalf("normal sync unexpectedly generated a site: %v", err)
+	}
+
+	templateDir := filepath.Join(r.dir, "template")
+	if err := os.MkdirAll(filepath.Join(templateDir, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(templateDir, "index.html"), []byte("<h1>课迹</h1>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A git worktree template contains this pointer file; it must never be
+	// copied into the published site or overwrite the worktree metadata.
+	if err := os.WriteFile(filepath.Join(templateDir, ".git"), []byte("gitdir: /tmp/example\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(templateDir, "assets", "site.css"), []byte("body{color:#123}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outDir := filepath.Join(r.dir, "built")
+	if err := BuildSite(r.opts.StatePath, r.opts.ChangesPath, templateDir, outDir); err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]string{
+		"index.html": "<h1>课迹</h1>", "assets/site.css": "body{color:#123}",
+	} {
+		got, err := os.ReadFile(filepath.Join(outDir, filepath.FromSlash(rel)))
+		if err != nil || string(got) != want {
+			t.Fatalf("compiled template %s = %q, %v", rel, got, err)
+		}
+	}
+	var site PublicSite
+	raw, err := os.ReadFile(filepath.Join(outDir, "data", "catalog.json"))
+	if err != nil || json.Unmarshal(raw, &site) != nil || len(site.Books) != 2 || site.GeneratedAt == "" {
+		t.Fatalf("compiled catalog is invalid: %v %+v", err, site)
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "llms.txt")); err != nil {
+		t.Fatalf("compiled AI manifest missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(outDir, ".git")); !os.IsNotExist(err) {
+		t.Fatalf("compiled site unexpectedly contains repository metadata: %v", err)
 	}
 }
 
