@@ -330,6 +330,8 @@ main { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
 }
 .directory-copy h1 { margin: 0; font-family: var(--serif); font-size: clamp(2rem, 3vw, 2.7rem); line-height: 1.18; letter-spacing: .01em; }
 .directory-copy > p:last-child { margin: 8px 0 0; color: var(--muted); font-size: .9rem; }
+.inline-link { color: var(--blue); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(37, 99, 235, .35); text-underline-offset: 3px; }
+.inline-link:hover { text-decoration-color: currentColor; }
 .directory-stats { display: flex; gap: 0; margin: 0; }
 .directory-stats > div { min-width: 104px; padding: 2px 20px; border-left: 1px solid var(--line); }
 .directory-stats > div:first-child { border-left: 0; padding-left: 0; }
