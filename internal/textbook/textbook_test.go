@@ -355,7 +355,7 @@ func TestGenerateSitePublishesMetadataOnlyContract(t *testing.T) {
 		t.Fatalf("changes.js is malformed: %s", changeJS)
 	}
 	llms, _ := os.ReadFile(filepath.Join(dir, "llms.txt"))
-	for _, want := range []string{"不托管、不镜像、不备份 PDF", "schema_version", "official_pdf_url", "active=true", "官方 App 扫码登录"} {
+	for _, want := range []string{"# 课迹 · 电子教材目录与版本", "不托管、不镜像、不备份 PDF", "schema_version", "official_pdf_url", "active=true", "官方 App 扫码登录"} {
 		if !strings.Contains(string(llms), want) {
 			t.Errorf("llms.txt missing %q", want)
 		}

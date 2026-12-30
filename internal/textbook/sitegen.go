@@ -113,7 +113,7 @@ func generateSite(state State, changes ChangeLog, siteDir string) error {
 
 func aiManifest(site PublicSite) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# 课本索引 · 电子教材目录与版本\n\n")
+	fmt.Fprintf(&b, "# 课迹 · 电子教材目录与版本\n\n")
 	fmt.Fprintf(&b, "> 国家中小学智慧教育平台电子教材的公开目录与版本索引。本站不托管、不镜像、不备份 PDF；每个版本只记录官方地址、大小与官方 MD5。\n\n")
 	fmt.Fprintf(&b, "更新时间：%s（UTC）\n", site.GeneratedAt)
 	fmt.Fprintf(&b, "范围：官方电子教材标签下的 assets_document PDF。收录 %d 本，其中在架 %d 本、历史下架 %d 本；官方文件总大小约 %.1f GiB；已观察版本快照 %d 个。\n\n", site.Stats.TotalBooks, site.Stats.ActiveBooks, site.Stats.WithdrawnBooks, float64(site.Stats.OfficialBytes)/(1<<30), site.Stats.VersionSnapshots)
