@@ -76,16 +76,34 @@ func runBuild(args []string, stdout, stderr io.Writer) error {
 	changesPath := flags.String("changes", "state/changes.json", "已提交的变更日志")
 	templateDir := flags.String("site", "site", "gh-pages 网页模板所在目录")
 	outDir := flags.String("out", "dist", "编译输出目录")
+	signingKeyFile := flags.String("signing-key-file", "", "Ed25519 目录签名私钥文件（不填则只生成普通静态站点）")
+	signingKeyID := flags.String("signing-key-id", textbook.DefaultCatalogSigningKeyID, "目录签名密钥 ID")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments: %v", flags.Args())
 	}
-	if err := textbook.BuildSite(*statePath, *changesPath, *templateDir, *outDir); err != nil {
-		fmt.Fprintf(stderr, "构建失败: %v\n", err)
-		return err
+	var buildErr error
+	if *signingKeyFile == "" {
+		buildErr = textbook.BuildSite(*statePath, *changesPath, *templateDir, *outDir)
+	} else {
+		seed, err := textbook.ReadCatalogSigningKey(*signingKeyFile)
+		if err != nil {
+			fmt.Fprintf(stderr, "构建失败: %v\n", err)
+			return err
+		}
+		signer := textbook.SiteSigner{KeyID: *signingKeyID, Seed: seed}
+		buildErr = textbook.BuildSignedSite(*statePath, *changesPath, *templateDir, *outDir, signer)
 	}
-	fmt.Fprintf(stdout, "静态站点已构建到 %s（只读取已提交的元数据，不访问官方接口）。\n", *outDir)
+	if buildErr != nil {
+		fmt.Fprintf(stderr, "构建失败: %v\n", buildErr)
+		return buildErr
+	}
+	if *signingKeyFile == "" {
+		fmt.Fprintf(stdout, "静态站点已构建到 %s（未签名；只读取已提交的元数据，不访问官方接口）。\n", *outDir)
+	} else {
+		fmt.Fprintf(stdout, "已签名静态站点已构建到 %s（签名密钥 ID %s；只读取已提交的元数据，不访问官方接口）。\n", *outDir, *signingKeyID)
+	}
 	return nil
 }

@@ -35,7 +35,7 @@ python3 -m http.server 8766 --directory ../keji-site
 go run ./cmd/textbook-sync build -site ../keji-site -out dist
 ```
 
-`state/catalog.json` 是内部权威状态（schema 3），`state/changes.json` 是持久变更日志（schema 2）。网页读取的是公开契约 `data/catalog.json`、`data/catalog.js`、`data/changes.json`、`data/changes.js` 和 `llms.txt`；这些由 `build` 从已提交元数据确定性生成，并保存在 `gh-pages` 分支中。
+`state/catalog.json` 是内部权威状态（schema 3），`state/changes.json` 是持久变更日志（schema 2）。网页读取的是公开契约 `data/catalog.json`、`data/catalog.js`、`data/changes.json`、`data/changes.js` 和 `llms.txt`；这些由 `build` 从已提交元数据确定性生成，并保存在 `gh-pages` 分支中。正式发布还会生成 `data/catalog.bundle.json`：这是给课藏校验更新用的签名目录包，内含与 `data/catalog.json` 逐字节相同的原文。
 
 ## 分支和自动化
 
@@ -54,7 +54,10 @@ main ── 元数据采集/处理
 1. 新建 GitHub 空仓库，把本地两个分支都推上去：`git push -u origin main`、`git push -u origin gh-pages`。
 2. **Settings → Pages → Build and deployment → Source** 选择 **Deploy from a branch**，分支选 `gh-pages`、目录选 `/ (root)`。
 3. **Settings → Actions → General → Workflow permissions** 允许 **Read and write permissions**。
-4. 需要立即拉一次最新目录时，在 **Actions → Sync metadata and publish site → Run workflow** 手动运行；或等待定时任务。
+4. **Settings → Secrets and variables → Actions → New repository secret** 添加 `KECANG_CATALOG_SIGNING_KEY`，值是由发布者离线生成的 Ed25519 32 字节随机种子的 Base64 文本。它只用于给目录签名，和官方账号登录无关；不要把它贴进 Issue、聊天、日志或提交到仓库。
+5. 需要立即拉一次最新目录时，在 **Actions → Sync metadata and publish site → Run workflow** 手动运行；或等待定时任务。
+
+仓库里的 `catalog-signing.pub.json` 只保存**公钥**，课藏发布构建会把同一公钥编译进二进制。私钥由仓库拥有者单独保管；轮换密钥时同时更新这里的公钥、课藏信任列表和上面的 Actions Secret。缺少 Secret 时工作流会直接失败，不会悄悄发布未签名目录。
 
 ### 自定义抓取时间
 
@@ -72,7 +75,7 @@ main ── 元数据采集/处理
 - **每次定时或手动运行**：只调用公开元数据接口，生成候选状态；只有 `state/catalog.json`、`state/changes.json` 相对 Git 真有差异时，才提交 `chore(catalog): refresh textbook metadata` 并推送 `main`。
 - **网页只在需要时编译**：推送 `main`（例如改了生成器/模板接口），或本次抓取确有元数据提交时，才用缓存的 `textbook-sync build` 从 `gh-pages` 模板 + 新元数据生成页面，并把**编译后的完整站点**提交到 `gh-pages`。定时抓取无变化时不编译网页，直接沿用 `gh-pages` 已有内容。
 - 只改 `gh-pages` 上的 HTML/CSS/前端 JS 不需要重新编译数据：它们本身就在运行分支上，数据已经随分支保存；如需强制重新生成数据，可在 `main` 触发一次元数据更新，或本地执行 `build` 后推送 `gh-pages`。
-- 工作流不需要任何 Secret，也不运行登录、PDF 下载、历史对象探测或 Release。
+- 工作流唯一的 Secret 是目录签名私钥 `KECANG_CATALOG_SIGNING_KEY`。构建时它只写入 runner 临时文件、权限 `0600`、结束即删除，不进入产物。工作流不运行官方账号登录、PDF 下载、历史对象探测或 Release。
 
 ## 仓库结构（main）
 
@@ -84,6 +87,7 @@ state/changes.json               持久化变更事件（schema_version 2）
 config.json                      官方目录地址与收录筛选
 .github/workflows/sync.yml       定时同步、缓存同步器、按变化发布 gh-pages
 README.md                        本说明
+catalog-signing.pub.json         课藏用于验签的目录公钥（可公开）
 ```
 
 `gh-pages` 分支只保存 `index.html`、`assets/`、`data/*`、`llms.txt` 和页面说明，不包含 Go 后端或登录逻辑。为了不再出现第二套抓取/认证实现，当前 `main` 已移除旧版的终端登录、PDF 下载和历史对象探测命令；已经补录好的历史版本仍保留在元数据中。需要从官方取 PDF 请使用独立仓库「课藏」。
@@ -128,11 +132,16 @@ go run ./cmd/textbook-sync sync
 # 从已提交元数据和 gh-pages 网页模板编译站点
 # -site 指向 gh-pages 模板目录；-out 为输出目录
 go run ./cmd/textbook-sync build -site ../keji-site -out dist
+
+# 正式发布：额外生成签名包 data/catalog.bundle.json
+go run ./cmd/textbook-sync build -site ../keji-site -out dist \
+  -signing-key-file /path/to/offline-catalog-signing.key \
+  -signing-key-id kecang-catalog-v1
 ```
 
 `sync` 参数：`-config config.json`、`-state state/catalog.json`、`-changes state/changes.json`、`-report .sync/report.json`。
 
-`sync` 不写入 `gh-pages`，没有 `-site` 参数；它只做元数据。`build` 是纯本地、确定性的编译步骤，不访问网络。
+`sync` 不写入 `gh-pages`，没有 `-site` 参数；它只做元数据。`build` 是纯本地、确定性的编译步骤，不访问网络。不传 `-signing-key-file` 时只生成普通静态站点（便于本地开发）；传了才生成签名包，并校验密钥、时间和写入结果。`-signing-key-id` 默认 `kecang-catalog-v1`。
 
 `config.json` 当前的筛选与抓取规则：
 
@@ -156,7 +165,13 @@ go run ./cmd/textbook-sync build -site ../keji-site -out dist
 
 公开 `schema_version` 为 2；内部状态每本书带 `metadata` 和 `versions[]`，版本字段为 `source_url`、`file_size`、`md5`、`upstream_updated_at`、`first_seen_at`，以及可选 `origin`（`backfill` 表示历史探测补录）。页面按当前版本优先展示，编号仍对应 `versions[]` 从旧到新。事件类型：`book_added`、`version_added`、`version_backfilled`、`metadata_changed`、`withdrawn`、`restored`；没有 PDF 备份事件。
 
-测试覆盖公开元数据同步、筛选、官方标签树、失败与下架、变更日志、站点数据契约和 `build` 输出。`internal/textbook` 全部为纯 Go 测试；仓库不包含登录态、下载或 PDF 存储测试，因为这些能力只存在于独立的课藏仓库。静态页面在桌面与手机宽度均做过真实浏览器验证，包括跟随系统/浅色/深色主题和已选内容展开。
+### 签名目录包
+
+`data/catalog.bundle.json` 是公开、可校验的 JSON，不是加密文件。字段为 `schema_version`、`key_id`、`published_at`、`catalog_generated_at`、`catalog_sha256`、`catalog_size`、`catalog_base64`、`signature`。`catalog_base64` 解码后就是同目录 `catalog.json` 的原样字节；`catalog_sha256` 是这些字节的 SHA-256；`signature` 是 Ed25519 签名。签名消息按换行连接：域名 `kecang-catalog-bundle:v1`、`key_id`、`published_at`、`catalog_generated_at`、`catalog_sha256`、`catalog_size`。签名覆盖全部元数据字段和目录原文，任何改动都会导致课藏拒绝。
+
+课藏只信任编译时钉住的公钥，不信任网络下发的公钥；每台设备的发布二进制默认只向本仓库所有者的 GitHub Pages 检查更新。Pages 仍然只是静态文件服务器，课藏用普通 HTTPS GET 下载静态 JSON；校验和防回滚由客户端完成。
+
+测试覆盖公开元数据同步、筛选、官方标签树、失败与下架、变更日志、站点数据契约、`build` 输出和 Ed25519 目录签名。`internal/textbook` 全部为纯 Go 测试；仓库不包含登录态、下载或 PDF 存储测试，因为这些能力只存在于独立的课藏仓库。静态页面在桌面与手机宽度均做过真实浏览器验证，包括跟随系统/浅色/深色主题和已选内容展开。
 
 ## 限制与版权
 
