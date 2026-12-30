@@ -355,7 +355,7 @@ func TestGenerateSitePublishesMetadataOnlyContract(t *testing.T) {
 		t.Fatalf("changes.js is malformed: %s", changeJS)
 	}
 	llms, _ := os.ReadFile(filepath.Join(dir, "llms.txt"))
-	for _, want := range []string{"# 课迹 · 电子教材目录与版本", "不托管、不镜像、不备份 PDF", "schema_version", "official_pdf_url", "active=true", "通过官方入口或获得授权的工具自行取用"} {
+	for _, want := range []string{"# 课迹 · 电子教材目录与版本", "不托管、不镜像、不备份 PDF", "schema_version", "official_pdf_url", "active=true", "课藏在本机向官方按需取回", "https://github.com/mcAmiya/kecang-textbook-vault", "凭据和 PDF 都只留在本机"} {
 		if !strings.Contains(string(llms), want) {
 			t.Errorf("llms.txt missing %q", want)
 		}
