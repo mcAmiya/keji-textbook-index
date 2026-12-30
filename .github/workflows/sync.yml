@@ -20,6 +20,7 @@ on:
 permissions:
   contents: write
 
+# 推送 main 也会从 gh-pages 模板重新编译一次，确保首次部署包含签名目录包。
 concurrency:
   group: textbook-catalogue-pipeline
   cancel-in-progress: false
