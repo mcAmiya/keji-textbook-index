@@ -1,0 +1,73 @@
+# 课迹 · 电子教材公开目录（`gh-pages` 分支）
+
+> 每一本教材，都有迹可循。
+
+这是课迹的可视化网页分支，由 GitHub Pages 直接提供。网页只读取同分支上的静态数据，不需要运行 Go、不需要后端，也不需要任何登录态或 Secret。
+
+- **`main` 分支**：课迹的公开元数据同步、版本比对、变更日志和静态数据编译器，账号凭据与 PDF 下载不在那里。
+- **`gh-pages` 分支（本分支）**：手写网页模板 `index.html` / `assets/`，以及已经编译好的 `data/*`、`llms.txt`。GitHub Actions 只在元数据真正更新（或 `main` 代码/模板接口更新）时重新编译并提交本分支；日常抓取无变化直接复用这里的结果。
+- 需要在本机用官方 App 扫码并按需取回当前/历史 PDF 的是另一个独立仓库「课藏」，它消费课迹发布的公开目录。
+
+## 直接查看
+
+Pages 地址：`https://<你的 GitHub 用户名>.github.io/keji-textbook-index/`
+
+本地预览（静态文件，无构建步骤）：
+
+```bash
+python3 -m http.server 8766
+# 打开 http://127.0.0.1:8766/
+```
+
+首次克隆本分支时，`data/*.js` 已随仓库存放，因此可以直接打开；它们也可在 `file://` 下工作。数据更新时间以页面“最近同步”和 `data/catalog.json` 的 `generated_at` 为准。
+
+## 页面能做什么
+
+- **教材目录**：按官方标签树的顺序，先选学段，再选该学段的学科与版本。另有“全部学段”入口可以一次浏览全目录；官方缺失的字段诚实写“未标注”，不靠书名猜测。
+- **全量显示**：没有分页或“显示更多”。目录 **2586 本**、版本记录 **5770 条**一次全部渲染。数据本来就一次性随静态文件下发，分页不会减少网络传输；搜索与筛选只按当前条件重建列表。
+- **搜索与筛选**：搜书名、出版社、ISBN、学科；学段、学科、版本、在架状态、排序可组合；支持 `/` 快捷聚焦搜索框。
+- **详情与版本**：一本书的当前版本和已记录的历史快照都在详情里，显示官方标注的大小、MD5、上游更新时间和记录来源。旧的快照不删除；历史文件是否仍能取回取决于官方，本站不托管。
+- **公开 PDF**：标题右侧直接链接官方当前公开地址；可勾选多个版本，在底部“已选清单”展开核对每个已选条目、逐项移除，然后在新窗口打开。一次最多打开 12 个，浏览器可能会拦截连续弹窗；请允许本站打开弹窗。
+- **版本记录**：展示添加、新版本、下架、恢复、元数据修订和历史补录事件，可按类型、书名/资源 ID 筛选，也可下载完整 JSON。
+- **主题**：跟随系统（默认，系统中深浅色变化时实时跟随），或手动选择浅色/深色并保存偏好。主题只把 `keji-theme` 存在浏览器 `localStorage`，不读取或保存任何账号凭据。
+- **数据与 AI**：页面“数据”区提供面向人的字段说明、`llms.txt` 和完整 JSON 下载入口。
+
+页面不读取 Cookie 或任何登录态，不包含登录、下载 PDF、代理或 Release 逻辑。教材封面来自官方 CDN；断网或被拦截时回退到渐变占位，不出现破图。
+
+## 分支里的文件
+
+```text
+index.html       网页入口（主题初始化脚本在首屏样式前运行，避免闪白）
+assets/          手写的 style.css / app.js / favicon.svg
+data/            编译产物：catalog.json、catalog.js、changes.json、changes.js
+llms.txt         编译产物：给 AI 的目录说明
+README.md        本说明
+.nojekyll        告诉 GitHub Pages 不要把静态站当 Jekyll 项目处理
+```
+
+`data/*` 与 `llms.txt` 由 `main` 上的 `textbook-sync build` 从已提交的元数据生成，**不要在本分支手改**；下一次发布会被覆盖。要改界面，只改 `index.html`、`assets/` 和本说明，然后直接提交到 `gh-pages` 即可，现有数据继续有效。如果改动需要新的数据字段，则在 `main` 改生成器并推送，工作流会重新编译本分支。
+
+## 发布与更新
+
+在 `main` 仓库：
+
+1. 首次把两个分支推送到 GitHub：`git push -u origin main`、`git push -u origin gh-pages`。
+2. **Settings → Pages → Build and deployment → Source** 选 **Deploy from a branch**，Branch 选 `gh-pages`，目录选 `/ (root)`。
+3. **Settings → Actions → General → Workflow permissions** 允许 **Read and write permissions**，让工作流可以提交元数据和编译后的网页。
+4. 需要立即同步时在 **Actions → Sync metadata and publish site → Run workflow** 手动运行；定时抓取时间由 `main` 的 `.github/workflows/sync.yml` 唯一一行 cron 决定。
+
+工作流会缓存编译好的同步器；元数据有实际差异才提交 `main`，随后再用该同步器编译并提交本分支；抓取无变化不重新编译，直接沿用本分支已有产物。不运行登录、PDF 下载或 Release。
+
+## 数据约定
+
+- `data/catalog.json`：`schema_version`、`generated_at`、`source`、`catalog`、`stats`、`taxonomy`、`books`。每本书包含 `id`、`active`、时间字段、`metadata`、`versions[]`。
+- `data/changes.json`：持久化变更事件列表；每条包含类型、时间、书籍标识、版本信息和说明。
+- `data/catalog.js` / `data/changes.js`：把同样内容赋给 `window.CATALOG` / `window.CHANGES`，供 `file://` 下加载。
+- `versions[]` 从旧到新记录。`md5` 与 `file_size` 是**官方元数据声明**，不是本站验证过的下载哈希；官方旧详情可能滞后于实际文件，因此界面标为“官方 MD5（元数据）”。
+- 公开数据不含 PDF、本机路径、账号信息或登录态。
+
+## 限制与版权
+
+官方目录或 CDN 可能变化，公开 PDF 是否能打开以官方实时返回为准。本页面是静态索引，不是官方产品，也不代表平台认可或合作。教材版权归原出版机构和平台所有，使用与分享请遵守平台条款和所在地法律。
+
+更完整的采集规则、数据 schema 和维护命令见 `main` 分支的 README。
