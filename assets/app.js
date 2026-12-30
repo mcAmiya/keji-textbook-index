@@ -94,7 +94,8 @@
     includeWithdrawn: false,
     sort: "official",
   };
-  const changeState = { type: "all", query: "" };
+  const CHANGE_PAGE_SIZE = 60;
+  const changeState = { type: "all", query: "", visible: CHANGE_PAGE_SIZE };
   const selection = new Set();
   let batchFeedback = "";
   let sessionPanelOpen = false;
@@ -478,7 +479,7 @@
       </div>
       <h3 class="detail-section-title">官方版本快照 <small>${versions.length} 个 · 按当前版本优先排列</small></h3>
       <div class="version-list">${versionRows || `<p class="version-note">暂无版本记录。</p>`}</div>
-      <p class="version-note">这里只记录官方地址、大小、MD5 与时间，不保存 PDF。当前公开地址可以直接打开；历史版本仅保留元数据，旧文件可能已被官方替换或删除，本站不提供历史文件下载。</p>`;
+      <p class="version-note">这里只记录官方地址、大小、MD5 与时间，不保存 PDF。当前公开地址可以直接打开。历史版本通常需要官方登录态，部分只对本人账号可读，网页无法也不应代持你的登录态，因此本站不提供历史文件下载；请用 <a href="https://github.com/mcAmiya/kecang-textbook-vault" target="_blank" rel="noopener">课藏</a> 在本机用官方 App 扫码后向官方取回。课藏只读取本站的签名元数据，不会把 PDF 或凭据上传到仓库。</p>`;
   }
 
   function batchMeta(meta) {
@@ -629,30 +630,56 @@
       .sort((a, b) => (parseDate(b.time)?.getTime() || 0) - (parseDate(a.time)?.getTime() || 0));
   }
 
-  function renderChanges() {
+  function changeItemHTML(event) {
+    const type = esc(event.type);
+    const diffs = (event.changes || []).slice(0, 3).map((diff) => `<li><b>${esc(diff.field)}</b>：${esc(diff.old || "空")} → ${esc(diff.new || "空")}</li>`).join("");
+    const moreDiffs = (event.changes || []).length > 3 ? `<li>另有 ${(event.changes || []).length - 3} 项元数据字段发生变化</li>` : "";
+    const extra = event.version_url ? `<p class="change-summary">官方版本：${esc(formatBytes(event.file_size))}${event.md5 ? ` · MD5 ${esc(shortHash(event.md5))}` : ""}</p>` : "";
+    return `<div class="change-item">
+      <span class="change-kind kind-${type}">${esc(changeTypes[event.type] || event.type)}</span>
+      <div>
+        <p class="change-title">${esc(event.title || "未知教材")}</p>
+        <p class="change-summary">${esc(event.summary || changeSummary[event.type] || "")}</p>
+        ${extra}${diffs ? `<ul class="change-diffs">${diffs}${moreDiffs}</ul>` : ""}
+      </div>
+      <time class="change-time" datetime="${esc(event.time)}">${esc(formatDateTime(event.time))}</time>
+    </div>`;
+  }
+
+  function renderChanges(options = {}) {
+    const append = Boolean(options.append);
     const list = byId("change-list");
     const all = filteredEvents();
     const countLabel = byId("change-count");
-    if (countLabel) countLabel.textContent = all.length ? `共 ${all.length.toLocaleString("zh-CN")} 条记录，已全部显示` : "";
+    const more = byId("change-more");
+    const moreButton = byId("change-load-more");
+    const moreNote = byId("change-more-note");
     if (!all.length) {
+      changeState.visible = 0;
       list.innerHTML = `<div class="empty-state"><strong>没有匹配的事件</strong><p>换一个事件类型，或者清除搜索关键词。</p></div>`;
+      if (countLabel) countLabel.textContent = "";
+      if (more) more.hidden = true;
       return;
     }
-    list.innerHTML = all.map((event) => {
-      const type = esc(event.type);
-      const diffs = (event.changes || []).slice(0, 3).map((diff) => `<li><b>${esc(diff.field)}</b>：${esc(diff.old || "空")} → ${esc(diff.new || "空")}</li>`).join("");
-      const moreDiffs = (event.changes || []).length > 3 ? `<li>另有 ${(event.changes || []).length - 3} 项元数据字段发生变化</li>` : "";
-      const extra = event.version_url ? `<p class="change-summary">官方版本：${esc(formatBytes(event.file_size))}${event.md5 ? ` · MD5 ${esc(shortHash(event.md5))}` : ""}</p>` : "";
-      return `<div class="change-item">
-        <span class="change-kind kind-${type}">${esc(changeTypes[event.type] || event.type)}</span>
-        <div>
-          <p class="change-title">${esc(event.title || "未知教材")}</p>
-          <p class="change-summary">${esc(event.summary || changeSummary[event.type] || "")}</p>
-          ${extra}${diffs ? `<ul class="change-diffs">${diffs}${moreDiffs}</ul>` : ""}
-        </div>
-        <time class="change-time" datetime="${esc(event.time)}">${esc(formatDateTime(event.time))}</time>
-      </div>`;
-    }).join("");
+    const total = all.length;
+    const start = append ? Math.min(changeState.visible, total) : 0;
+    const end = Math.min(start + CHANGE_PAGE_SIZE, total);
+    if (!append) list.innerHTML = "";
+    if (end > start) list.insertAdjacentHTML("beforeend", all.slice(start, end).map(changeItemHTML).join(""));
+    changeState.visible = end;
+    const remaining = total - end;
+    if (countLabel) {
+      countLabel.textContent = remaining
+        ? `共 ${total.toLocaleString("zh-CN")} 条记录，已显示 ${end.toLocaleString("zh-CN")} 条`
+        : `共 ${total.toLocaleString("zh-CN")} 条记录，已全部显示`;
+    }
+    if (more) {
+      more.hidden = remaining <= 0;
+      if (remaining > 0) {
+        if (moreButton) moreButton.textContent = `显示更多（再显示 ${Math.min(CHANGE_PAGE_SIZE, remaining)} 条）`;
+        if (moreNote) moreNote.textContent = `已显示 ${end.toLocaleString("zh-CN")} / ${total.toLocaleString("zh-CN")} 条。数据已经在本机，分批渲染只是避免一次把 ${total.toLocaleString("zh-CN")} 条记录全部放进页面。`;
+      }
+    }
   }
 
   function resetFilters() {
@@ -788,6 +815,7 @@
       changeState.query = event.target.value;
       renderChanges();
     });
+    byId("change-load-more").addEventListener("click", () => renderChanges({ append: true }));
     byId("batch-open").addEventListener("click", openSelectedPDFs);
     byId("batch-review").addEventListener("click", () => setSelectionPanelOpen(!sessionPanelOpen));
     byId("selection-list").addEventListener("click", (event) => {

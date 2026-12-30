@@ -121,6 +121,14 @@
         </div>
         <a class="text-link" href="data/changes.json" target="_blank" rel="noopener">完整变更 JSON ↗</a>
       </div>
+      <div class="history-guide">
+        <span class="history-guide-mark" aria-hidden="true">藏</span>
+        <div>
+          <strong>网页只能直接打开当前公开版本；历史版本请用「课藏」在本机取回。</strong>
+          <p>历史文件通常需要官方登录态，部分只对本人账号可读。课迹是纯静态公开索引，不保存 PDF，也无法安全接收、代持或转发你的登录态；课藏用官方 App 扫码后，由你的电脑直接向官方取文件，凭据和 PDF 都只留在本机。</p>
+          <p>课藏只读取课迹发布的签名元数据，不会重复抓取官方目录，也不会上传文件或凭据。<a href="https://github.com/mcAmiya/kecang-textbook-vault" target="_blank" rel="noopener">查看课藏和下载方式 ↗</a></p>
+        </div>
+      </div>
       <div class="change-controls">
         <label>事件类型
           <select id="change-filter" aria-label="按事件类型筛选">
@@ -139,13 +147,17 @@
         <span id="change-count" class="change-count" aria-live="polite"></span>
       </div>
       <div id="change-list" class="change-list"></div>
+      <div id="change-more" class="change-more" hidden>
+        <button id="change-load-more" class="button button-outline" type="button">显示更多</button>
+        <p id="change-more-note"></p>
+      </div>
     </section>
 
     <section class="data-strip" id="data" aria-labelledby="data-title">
       <div>
         <p class="eyebrow">开放数据</p>
         <h2 id="data-title">给程序读取的目录</h2>
-        <p>目录数据以 JSON 公开提供，包含官方分类顺序、教材元数据、文件地址与版本快照，不含 PDF 文件或任何登录信息。</p>
+        <p>目录数据以 JSON 公开提供，包含官方分类顺序、教材元数据、文件地址与版本快照，不含 PDF 文件或任何登录信息。历史版本不在这里下载，请用课藏从官方按需取回。</p>
       </div>
       <div class="data-links">
         <a href="data/catalog.json" target="_blank" rel="noopener"><strong>完整目录</strong><span>catalog.json ↗</span></a>
