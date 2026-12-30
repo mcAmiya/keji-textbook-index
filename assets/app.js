@@ -1,15 +1,90 @@
 (() => {
   "use strict";
 
-  const catalog = window.__BOOK_CATALOG__ || { books: [], stats: {}, taxonomy: {} };
-  const changeData = window.__BOOK_CHANGES__ || { events: [] };
-  const books = Array.isArray(catalog.books) ? catalog.books : [];
-  const events = Array.isArray(changeData.events) ? changeData.events : [];
-  const taxonomy = catalog.taxonomy || {};
+  // v2 起只认新的外观偏好键。旧版本留下的键不应覆盖系统外观，
+  // 首次升级后清理一次旧键并跟随系统。
+  const THEME_KEY = "keji.theme.v2";
+  const LEGACY_THEME_KEY = "keji-theme";
+  const THEME_CHOICES = ["system", "light", "dark"];
+  const THEME_BG = { light: "#f4f3ee", dark: "#0e1513" };
+  const $ = (selector) => document.querySelector(selector);
+  const byId = (value) => document.getElementById(value);
+  const esc = (value) => String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+  const collator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+
+  /* ---------- theme ----------
+   * 本脚本在 <head> 中同步加载并立即执行主题预应用，早于样式表与首次绘制，
+   * 因此深色偏好下不会先闪一帧白底。DOM 与目录数据的初始化统一放在 initApp()。 */
+
+  const themeQuery = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+  function readThemePreference() {
+    try {
+      window.localStorage.removeItem(LEGACY_THEME_KEY);
+      const stored = window.localStorage.getItem(THEME_KEY);
+      if (THEME_CHOICES.includes(stored)) return stored;
+    } catch (_) {
+      /* 存储被禁用时退回跟随系统 */
+    }
+    return "system";
+  }
+
+  let themePreference = readThemePreference();
+
+  function resolvedTheme() {
+    if (themePreference === "dark") return "dark";
+    if (themePreference === "light") return "light";
+    return themeQuery && themeQuery.matches ? "dark" : "light";
+  }
+
+  function applyTheme() {
+    const theme = resolvedTheme();
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.dataset.themePreference = themePreference;
+    root.style.colorScheme = theme;
+    root.style.backgroundColor = THEME_BG[theme];
+    const group = byId("theme-switch");
+    if (!group) return;
+    const label = themePreference === "system" ? `跟随系统（当前${theme === "dark" ? "深色" : "浅色"}）` : theme === "dark" ? "深色" : "浅色";
+    group.setAttribute("aria-label", `外观主题：${label}`);
+    for (const button of group.querySelectorAll("[data-theme-choice]")) {
+      button.setAttribute("aria-pressed", button.dataset.themeChoice === themePreference ? "true" : "false");
+    }
+  }
+
+  function setThemePreference(value) {
+    if (!THEME_CHOICES.includes(value)) return;
+    themePreference = value;
+    try {
+      window.localStorage.setItem(THEME_KEY, value);
+    } catch (_) {
+      /* 存储不可用时本次会话内仍然生效 */
+    }
+    applyTheme();
+  }
+
+  function bindThemeMedia() {
+    if (!themeQuery) return;
+    const onChange = () => { if (themePreference === "system") applyTheme(); };
+    if (typeof themeQuery.addEventListener === "function") themeQuery.addEventListener("change", onChange);
+    else if (typeof themeQuery.addListener === "function") themeQuery.addListener(onChange);
+  }
+
+  applyTheme();
+  // 页面从往返缓存恢复或重新变为可见时再次对齐系统外观，避免只初始化一次。
+  window.addEventListener("pageshow", applyTheme);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && themePreference === "system") applyTheme();
+  });
+
+  let catalog = { books: [], stats: {}, taxonomy: {} };
+  let changeData = { events: [] };
+  let books = [];
+  let events = [];
+  let taxonomy = {};
   const MAX_BATCH = 12;
-  const THEME_KEY = "keji-theme";
-  const THEME_MODES = ["system", "light", "dark"];
-  const bookIndex = new Map(books.map((book) => [book.id, book]));
+  const bookIndex = new Map();
 
   const state = {
     stage: null,
@@ -22,12 +97,7 @@
   const changeState = { type: "all", query: "" };
   const selection = new Set();
   let batchFeedback = "";
-  let batchExpanded = false;
-
-  const $ = (selector) => document.querySelector(selector);
-  const byId = (value) => document.getElementById(value);
-  const esc = (value) => String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
-  const collator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+  let sessionPanelOpen = false;
 
   function safeUrl(value) {
     try {
@@ -223,7 +293,7 @@
     return [meta.title, meta.publisher, meta.isbn, meta.stage, meta.grade, meta.subject, meta.edition, meta.volume, meta.original_pdf_name, book.id, ...(meta.tags || []).map((tag) => tag.name)].join(" ").toLowerCase();
   }
 
-  const searchBlob = new Map(books.map((book) => [book.id, haystack(book)]));
+  let searchBlob = new Map();
 
   function officialStageIndex() {
     const order = availableStages();
@@ -425,83 +495,83 @@
     }
   }
 
-  function renderBatchPanel() {
-    const panel = byId("batch-panel");
-    const list = byId("batch-list");
-    const toggle = byId("batch-toggle");
-    if (!panel || !list || !toggle) return;
-    const expanded = batchExpanded && selection.size > 0;
-    panel.hidden = !expanded;
-    toggle.setAttribute("aria-expanded", String(expanded));
-    if (!expanded) {
-      list.innerHTML = "";
-      return;
+  function selectedBooks() {
+    return [...selection].map((id) => bookIndex.get(id)).filter(Boolean);
+  }
+
+  function selectionItemHTML(book) {
+    const meta = book.metadata || {};
+    const safeTitle = esc(`《${meta.title || "未命名教材"}》`);
+    const metaLine = batchMeta(meta);
+    const fallback = [meta.publisher, meta.isbn ? `ISBN ${meta.isbn}` : ""].filter((value) => value && value !== "未标注").join(" · ");
+    return `<li class="selection-item" data-selected-book="${esc(book.id)}">
+      <span class="selection-item-main">
+        <span class="selection-item-title" title="${safeTitle}">${safeTitle}</span>
+        <span class="selection-item-meta">
+          <span class="selection-item-version">${esc(metaLine || fallback || "版本信息未标注")}</span>
+          <span class="selection-badge">当前公开 PDF</span>
+        </span>
+      </span>
+      <button class="selection-remove" type="button" data-remove-selected="${esc(book.id)}" aria-label="移除${safeTitle}">移除</button>
+    </li>`;
+  }
+
+  function renderSelectionPanel() {
+    const list = byId("selection-list");
+    if (!list) return;
+    const chosen = selectedBooks();
+    const count = chosen.length;
+    byId("selection-panel-count").textContent = `共 ${count} 项`;
+    list.innerHTML = chosen.map(selectionItemHTML).join("");
+  }
+
+  function setSelectionPanelOpen(open) {
+    const panel = byId("selection-panel");
+    const toggle = byId("batch-review");
+    if (!panel || !toggle) return;
+    const next = Boolean(open) && selection.size > 0;
+    sessionPanelOpen = next;
+    panel.hidden = !next;
+    toggle.setAttribute("aria-expanded", next ? "true" : "false");
+    toggle.classList.toggle("is-open", next);
+    const label = toggle.querySelector(".batch-review-label");
+    if (label) label.textContent = next ? "收起已选" : "查看已选";
+  }
+
+  function removeSelected(id, index) {
+    if (!selection.delete(id)) return;
+    batchFeedback = "";
+    syncRowSelection(id, false);
+    renderSelectionPanel();
+    updateBatchBar();
+    const list = byId("selection-list");
+    if (selection.size > 0 && list) {
+      const buttons = list.querySelectorAll("[data-remove-selected]");
+      const target = buttons[Math.min(Math.max(index, 0), buttons.length - 1)];
+      if (target) {
+        target.focus();
+        return;
+      }
     }
-    const previousScroll = list.scrollTop;
-    const chosen = [...selection].map((id) => bookIndex.get(id)).filter(Boolean);
-    list.innerHTML = chosen.map((book) => {
-      const meta = book.metadata;
-      const metaLine = batchMeta(meta);
-      const fallback = [meta.publisher, meta.isbn ? `ISBN ${meta.isbn}` : ""].filter((value) => value && value !== "未标注").join(" · ");
-      return `<li class="batch-item" data-batch-item="${esc(book.id)}">
-        <div class="batch-item-main">
-          <p class="batch-item-title">《${esc(meta.title)}》</p>
-          <p class="batch-item-meta">${esc(metaLine || fallback || "版本信息未标注")}</p>
-        </div>
-        <button class="batch-item-remove" type="button" data-remove-selected="${esc(book.id)}" aria-label="移除《${esc(meta.title)}》">移除</button>
-      </li>`;
-    }).join("");
-    list.scrollTop = previousScroll;
+    const bar = byId("batch-bar");
+    const fallback = bar && !bar.hidden ? byId("batch-review") : byId("search-input");
+    if (fallback) fallback.focus();
   }
 
   function updateBatchBar() {
     const bar = byId("batch-bar");
+    if (!bar) return;
     const count = selection.size;
-    const visible = count > 0;
-    if (!visible) batchExpanded = false;
-    bar.hidden = !visible;
-    document.body.classList.toggle("has-batch", visible);
+    bar.hidden = count === 0;
+    if (count === 0 && sessionPanelOpen) setSelectionPanelOpen(false);
+    document.body.classList.toggle("has-batch", count > 0);
     byId("batch-count").textContent = `已选 ${count} 本`;
     byId("batch-open").disabled = count === 0;
     byId("batch-open").textContent = `打开所选 PDF（${count}）`;
     byId("batch-note").textContent = batchFeedback || `将在新窗口打开当前公开的官方 PDF，一次最多 ${MAX_BATCH} 本。`;
-    renderBatchPanel();
-  }
-
-  function storedTheme() {
-    try {
-      const saved = window.localStorage.getItem(THEME_KEY);
-      return THEME_MODES.includes(saved) ? saved : "system";
-    } catch (_) {
-      return "system";
-    }
-  }
-
-  function systemPrefersDark() {
-    try {
-      return Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function applyTheme(mode, persist) {
-    const chosen = THEME_MODES.includes(mode) ? mode : "system";
-    const resolved = chosen === "dark" || (chosen === "system" && systemPrefersDark()) ? "dark" : "light";
-    const root = document.documentElement;
-    root.setAttribute("data-theme", resolved);
-    root.setAttribute("data-theme-mode", chosen);
-    if (persist) {
-      try {
-        window.localStorage.setItem(THEME_KEY, chosen);
-      } catch (_) {}
-    }
-    const switchRoot = byId("theme-switch");
-    if (switchRoot) {
-      for (const button of switchRoot.querySelectorAll("[data-theme-option]")) {
-        button.setAttribute("aria-pressed", String(button.dataset.themeOption === chosen));
-      }
-    }
+    byId("batch-review-count").textContent = String(count);
+    byId("selection-panel-count").textContent = `共 ${count} 项`;
+    renderSelectionPanel();
   }
 
   function openSelectedPDFs() {
@@ -655,21 +725,11 @@
     const themeSwitch = byId("theme-switch");
     if (themeSwitch) {
       themeSwitch.addEventListener("click", (event) => {
-        const button = event.target.closest("[data-theme-option]");
-        if (button) applyTheme(button.dataset.themeOption, true);
+        const button = event.target.closest("[data-theme-choice]");
+        if (!button) return;
+        setThemePreference(button.dataset.themeChoice);
       });
     }
-    try {
-      const media = window.matchMedia("(prefers-color-scheme: dark)");
-      const onSystemChange = () => {
-        if (storedTheme() === "system") applyTheme("system", false);
-      };
-      if (typeof media.addEventListener === "function") media.addEventListener("change", onSystemChange);
-      else if (typeof media.addListener === "function") media.addListener(onSystemChange);
-    } catch (_) {}
-    window.addEventListener("storage", (event) => {
-      if (event.key === THEME_KEY) applyTheme(storedTheme(), false);
-    });
     byId("book-list").addEventListener("change", (event) => {
       const checkbox = event.target.closest("[data-select-book]");
       if (!checkbox) return;
@@ -729,32 +789,23 @@
       renderChanges();
     });
     byId("batch-open").addEventListener("click", openSelectedPDFs);
-    const batchToggle = byId("batch-toggle");
-    if (batchToggle) {
-      batchToggle.addEventListener("click", () => {
-        if (!selection.size) return;
-        batchExpanded = !batchExpanded;
-        updateBatchBar();
-      });
-    }
-    const batchList = byId("batch-list");
-    if (batchList) {
-      batchList.addEventListener("click", (event) => {
-        const button = event.target.closest("[data-remove-selected]");
-        if (!button) return;
-        const id = button.dataset.removeSelected;
-        selection.delete(id);
-        syncRowSelection(id, false);
-        batchFeedback = "";
-        updateBatchBar();
-      });
-    }
+    byId("batch-review").addEventListener("click", () => setSelectionPanelOpen(!sessionPanelOpen));
+    byId("selection-list").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-remove-selected]");
+      if (!button) return;
+      const list = byId("selection-list");
+      const item = button.closest(".selection-item");
+      const items = list ? [...list.querySelectorAll(".selection-item")] : [];
+      const index = item ? items.indexOf(item) : 0;
+      removeSelected(button.dataset.removeSelected, index);
+    });
     const clearBatch = () => {
       const ids = [...selection];
       selection.clear();
-      batchExpanded = false;
+      sessionPanelOpen = false;
       batchFeedback = "";
       for (const id of ids) syncRowSelection(id, false);
+      setSelectionPanelOpen(false);
       updateBatchBar();
     };
     const batchClear = byId("batch-clear");
@@ -762,20 +813,43 @@
     document.addEventListener("keydown", (event) => {
       const active = document.activeElement;
       const typing = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable);
-      if (event.key === "/" && !typing && !byId("book-dialog").open) {
+      const anyDialogOpen = Boolean(document.querySelector("dialog[open]"));
+      if (event.key === "/" && !typing && !anyDialogOpen) {
         event.preventDefault();
         byId("search-input").focus();
+      }
+      if (event.key === "Escape" && sessionPanelOpen && !anyDialogOpen) {
+        event.preventDefault();
+        setSelectionPanelOpen(false);
+        byId("batch-review").focus();
       }
     });
   }
 
-  renderStats();
-  applyTheme(storedTheme(), false);
-  initStage();
-  renderStages();
-  renderFacets();
-  renderBooks();
-  renderChanges();
-  updateBatchBar();
-  bindEvents();
+  function initApp() {
+    catalog = window.__BOOK_CATALOG__ || { books: [], stats: {}, taxonomy: {} };
+    changeData = window.__BOOK_CHANGES__ || { events: [] };
+    books = Array.isArray(catalog.books) ? catalog.books : [];
+    events = Array.isArray(changeData.events) ? changeData.events : [];
+    taxonomy = catalog.taxonomy || {};
+    bookIndex.clear();
+    for (const book of books) bookIndex.set(book.id, book);
+    searchBlob = new Map(books.map((book) => [book.id, haystack(book)]));
+    applyTheme();
+    bindThemeMedia();
+    renderStats();
+    initStage();
+    renderStages();
+    renderFacets();
+    renderBooks();
+    renderChanges();
+    updateBatchBar();
+    bindEvents();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initApp, { once: true });
+  } else {
+    initApp();
+  }
 })();

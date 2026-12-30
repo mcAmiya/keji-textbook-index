@@ -6,23 +6,9 @@
   <meta name="description" content="课迹：国家中小学智慧教育平台电子教材的公开目录。按官方学段、学科和版本查找教材，查看现行公开 PDF 与版本元数据。">
   <meta name="color-scheme" content="light dark">
   <title>课迹 · 电子教材公开目录</title>
-  <script>
-    (function () {
-      var mode = "system";
-      try {
-        var saved = window.localStorage.getItem("keji-theme");
-        if (saved === "light" || saved === "dark" || saved === "system") mode = saved;
-      } catch (error) {}
-      var systemDark = false;
-      try {
-        systemDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-      } catch (error) {}
-      var root = document.documentElement;
-      root.setAttribute("data-theme", mode === "dark" || (mode === "system" && systemDark) ? "dark" : "light");
-      root.setAttribute("data-theme-mode", mode);
-    })();
-  </script>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <!-- app.js 先于样式加载：主题逻辑在首次绘制前执行，数据脚本在页面底部加载，DOM 就绪后再挂载目录。 -->
+  <script src="assets/app.js"></script>
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -40,10 +26,19 @@
           <a href="#changes">版本记录</a>
           <a href="#data">数据</a>
         </nav>
-        <div id="theme-switch" class="theme-switch" role="group" aria-label="外观主题">
-          <button class="theme-option" type="button" data-theme-option="system" aria-pressed="true">跟随系统</button>
-          <button class="theme-option" type="button" data-theme-option="light" aria-pressed="false">浅色</button>
-          <button class="theme-option" type="button" data-theme-option="dark" aria-pressed="false">深色</button>
+        <div class="theme-switch" id="theme-switch" role="group" aria-label="外观主题">
+          <button class="theme-option" type="button" data-theme-choice="system" aria-pressed="true" title="跟随系统外观">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg>
+            <span>跟随系统</span>
+          </button>
+          <button class="theme-option" type="button" data-theme-choice="light" aria-pressed="false" title="浅色外观">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+            <span>浅色</span>
+          </button>
+          <button class="theme-option" type="button" data-theme-choice="dark" aria-pressed="false" title="深色外观">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"></path></svg>
+            <span>深色</span>
+          </button>
         </div>
       </div>
     </div>
@@ -170,20 +165,30 @@
     </div>
   </footer>
 
-  <div id="batch-bar" class="batch-bar" role="region" aria-label="已选公开 PDF" hidden>
-    <div class="batch-head">
+  <div class="batch-dock" id="batch-dock">
+    <section class="selection-panel" id="selection-panel" role="region" aria-label="已选公开 PDF 清单" hidden>
+      <div class="selection-panel-head">
+        <div class="selection-panel-title">
+          <h2>已选清单</h2>
+          <span id="selection-panel-count" aria-live="polite">共 0 项</span>
+        </div>
+      </div>
+      <ul id="selection-list" class="selection-list" aria-label="已选教材"></ul>
+    </section>
+    <div id="batch-bar" class="batch-bar" role="region" aria-label="已选公开 PDF" hidden>
       <div class="batch-info">
         <strong id="batch-count">已选 0 本</strong>
         <span id="batch-note" aria-live="polite">公开 PDF 会在新窗口打开。</span>
       </div>
       <div class="batch-actions">
-        <button id="batch-toggle" class="batch-toggle" type="button" aria-expanded="false" aria-controls="batch-panel">已选清单<span class="batch-toggle-icon" aria-hidden="true">▾</span></button>
+        <button class="batch-review" id="batch-review" type="button" aria-expanded="false" aria-controls="selection-panel">
+          <span class="batch-review-label">查看已选</span>
+          <span class="batch-review-count" id="batch-review-count">0</span>
+          <svg class="batch-review-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg>
+        </button>
         <button id="batch-clear" class="batch-clear" type="button">清空</button>
         <button id="batch-open" class="button button-primary batch-open" type="button">打开所选 PDF</button>
       </div>
-    </div>
-    <div id="batch-panel" class="batch-panel" hidden>
-      <ul id="batch-list" class="batch-list" aria-label="已选教材清单"></ul>
     </div>
   </div>
 
@@ -196,6 +201,5 @@
 
   <script src="data/catalog.js"></script>
   <script src="data/changes.js"></script>
-  <script src="assets/app.js"></script>
 </body>
 </html>
