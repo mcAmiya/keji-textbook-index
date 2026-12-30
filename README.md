@@ -11,6 +11,8 @@
 
 ## 快速开始
 
+公开目录与网页：<https://mcAmiya.github.io/keji-textbook-index/>。页面可以直接使用，不需要登录；公开 PDF 会从官方地址在新窗口打开，请按浏览器提示保存。
+
 需要 Go **1.23 或更高版本**（以 `go.mod` 为准），不需要 Node、npm 或 CGO。
 
 ```bash
