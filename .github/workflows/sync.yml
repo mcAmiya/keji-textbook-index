@@ -1,64 +1,92 @@
-name: Sync textbook metadata
+name: Sync metadata and publish site
 
 on:
   schedule:
-    # 每 6 小时一次（UTC 00:17 / 06:17 / 12:17 / 18:17）。
+    # 自定义抓取时间：只改这一行 cron（UTC）。默认每天 00:17 / 06:17 / 12:17 / 18:17。
     - cron: "17 */6 * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/sync.yml"
+      - "state/catalog.json"
+      - "state/changes.json"
+      - "config.json"
+      - "cmd/textbook-sync/**"
+      - "internal/**"
+      - "go.mod"
+      - "go.sum"
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
-  group: textbook-metadata-sync
+  group: textbook-catalogue-pipeline
   cancel-in-progress: false
 
 jobs:
-  sync:
-    name: Sync catalogue metadata and build site
+  pipeline:
+    name: Refresh metadata and publish gh-pages
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    outputs:
-      site_ready: ${{ steps.pages.outcome == 'success' }}
+    timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
+      - name: Checkout metadata branch
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
 
-      - name: Test
-        run: go test ./... -count=1
+      # 抓取器按源码哈希缓存。定时任务命中缓存时不会重新 test/build。
+      - name: Restore compiled synchronizer
+        id: binary-cache
+        uses: actions/cache@v6
+        with:
+          path: .cache/textbook-sync
+          key: textbook-sync-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum', 'cmd/**/*.go', 'internal/**/*.go') }}
 
-      - name: Build synchronizer
-        run: go build -o textbook-sync ./cmd/textbook-sync
+      - name: Test and vet changed source
+        if: github.event_name == 'push' || steps.binary-cache.outputs.cache-hit != 'true'
+        run: |
+          go test ./... -count=1
+          go vet ./...
 
-      # 只同步公开目录与每本书的官方版本快照（仅元数据，不含 PDF）。
-      # 该命令不会读取登录凭据，也不会下载教材文件。
+      - name: Compile synchronizer on cache miss
+        if: steps.binary-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .cache
+          go build -trimpath -o .cache/textbook-sync ./cmd/textbook-sync
+          chmod +x .cache/textbook-sync
+
+      - name: Configure bot identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # 只有定时任务和手动运行会访问官方接口；推送 main 只复用已提交的元数据。
       - name: Sync public metadata only
-        run: ./textbook-sync sync
-
-      - name: Commit catalogue changes
+        id: sync
+        if: github.event_name != 'push'
         shell: bash
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          .cache/textbook-sync sync -config config.json -state state/catalog.json -changes state/changes.json -report .sync/report.json
           git add -- state/catalog.json state/changes.json
           if git diff --cached --quiet; then
-            echo "No catalogue or change-log updates to commit."
+            echo "No catalogue changes; compiled gh-pages site is reused."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git commit -m "chore(catalog): refresh textbook metadata"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          git push origin "HEAD:main"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload sync report
-        if: always()
+        if: always() && github.event_name != 'push'
         uses: actions/upload-artifact@v7
         with:
           name: textbook-sync-report-${{ github.run_id }}-${{ github.run_attempt }}
@@ -66,27 +94,26 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Configure GitHub Pages
-        if: success()
-        uses: actions/configure-pages@v6
-
-      - name: Upload Pages artifact
-        id: pages
-        if: success()
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-
-  deploy:
-    name: Deploy site to GitHub Pages
-    needs: sync
-    if: needs.sync.outputs.site_ready == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
+      # 网页模板与已编译数据都保存在 gh-pages 分支。只在元数据提交了更新时
+      # 才重新编译；定时抓取无变化时直接复用 gh-pages 上已存好的数据。
+      - name: Compile and publish gh-pages on metadata changes
+        if: github.event_name == 'push' || steps.sync.outputs.changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin gh-pages
+          page_dir="$RUNNER_TEMP/gh-pages"
+          git worktree add --detach "$page_dir" origin/gh-pages
+          rm -rf _site
+          .cache/textbook-sync build \
+            -state state/catalog.json -changes state/changes.json \
+            -site "$page_dir" -out _site
+          find "$page_dir" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a _site/. "$page_dir/"
+          git -C "$page_dir" add -A
+          if git -C "$page_dir" diff --cached --quiet; then
+            echo "Compiled site is identical; gh-pages unchanged."
+            exit 0
+          fi
+          git -C "$page_dir" commit -m "chore(site): publish compiled catalogue"
+          git -C "$page_dir" push origin "HEAD:gh-pages"

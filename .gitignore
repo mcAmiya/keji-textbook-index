@@ -1,7 +1,6 @@
 .DS_Store
 .sync/
+.cache/
 .textbook-sync-*
 /textbook-sync
-/site/data/
-/site/backup/
-/site/llms.txt
+/dist/
