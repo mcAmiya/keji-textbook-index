@@ -1,0 +1,15 @@
+{
+  "catalog_version_url": "https://s-file-1.ykt.cbern.com.cn/zxx/ndrs/resources/tch_material/version/data_version.json",
+  "detail_url_template": "https://s-file-1.ykt.cbern.com.cn/zxx/ndrv2/resources/tch_material/details/{id}.json",
+  "page_url_template": "https://basic.smartedu.cn/tchMaterial/detail?contentType=assets_document&contentId={id}&catalogType=tchMaterial&subCatalog=tchMaterial",
+  "tag_tree_url": "https://s-file-2.ykt.cbern.com.cn/zxx/ndrs/tags/tch_material_tag.json",
+  "selection": {
+    "tag_ids": [
+      "ac92c18a-58c8-41da-86a5-f44afe3a90f7"
+    ],
+    "resource_types": [
+      "assets_document"
+    ]
+  },
+  "workers": 12
+}

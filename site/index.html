@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="国家中小学智慧教育平台电子教材的公开目录：按官方学段、学科和版本查找教材，查看现行公开 PDF 与版本元数据。">
+  <title>课本索引 · 电子教材目录</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#catalog">跳到教材目录</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#top" aria-label="课本索引 首页">
+        <span class="brand-mark" aria-hidden="true">课</span>
+        <span class="brand-text"><strong>课本索引</strong><small>电子教材公开目录</small></span>
+      </a>
+      <nav class="top-nav" aria-label="主导航">
+        <a href="#catalog" aria-current="page">教材目录</a>
+        <a href="#changes">版本记录</a>
+        <a href="#data">数据</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="directory-head" aria-labelledby="page-title">
+      <div class="directory-copy">
+        <p class="eyebrow">国家中小学智慧教育平台 · 电子教材</p>
+        <h1 id="page-title">教材目录</h1>
+        <p>按学段、学科和版本查找教材，查看公开 PDF 与官方版本记录。</p>
+      </div>
+      <dl class="directory-stats" aria-label="目录概览">
+        <div><dt>在架教材</dt><dd id="stat-active">—</dd></div>
+        <div><dt>版本快照</dt><dd id="stat-versions">—</dd></div>
+        <div><dt>历史下架</dt><dd id="stat-withdrawn">—</dd></div>
+        <div><dt>官方文件体积</dt><dd id="stat-size">—</dd></div>
+      </dl>
+    </section>
+
+    <section class="catalog-section" id="catalog" aria-label="教材目录">
+      <div class="catalog-layout">
+        <aside class="stage-sidebar" aria-label="按学段筛选">
+          <div class="sidebar-heading">
+            <span class="sidebar-kicker">电子教材</span>
+            <h2>选择学段</h2>
+          </div>
+          <div id="stage-list" class="stage-list" role="tablist" aria-label="学段"></div>
+        </aside>
+
+        <div class="catalog-main">
+          <div class="search-row">
+            <label class="search-box">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+              <span class="sr-only">搜索教材</span>
+              <input id="search-input" type="search" placeholder="全库搜索书名、出版社、ISBN 或学科" autocomplete="off">
+            </label>
+            <span class="search-hint">按 <kbd>/</kbd> 搜索</span>
+          </div>
+
+          <div class="facet-row">
+            <div class="facet-heading"><span>学科</span><small id="subject-count"></small></div>
+            <div id="subject-chips" class="chips" role="group" aria-label="学科"></div>
+          </div>
+          <div class="facet-row">
+            <div class="facet-heading"><span>版本</span><small id="edition-count"></small></div>
+            <div id="edition-chips" class="chips" role="group" aria-label="版本"></div>
+          </div>
+
+          <div class="result-toolbar">
+            <div class="result-caption">
+              <p id="result-title" class="result-title"></p>
+              <p id="result-summary" class="result-summary"></p>
+            </div>
+            <div class="toolbar-actions">
+              <label class="check"><input id="include-withdrawn" type="checkbox"><span>包含已下架</span></label>
+              <label class="sort-label">排序
+                <select id="sort-select" aria-label="排序方式">
+                  <option value="official">官方顺序</option>
+                  <option value="title">书名 A–Z</option>
+                  <option value="updated">最近更新</option>
+                </select>
+              </label>
+              <button class="text-button" id="reset-filters" type="button">重置筛选</button>
+            </div>
+          </div>
+
+          <div id="book-list" class="book-list" aria-live="polite"></div>
+          <div id="load-more-wrap" class="load-more-wrap" hidden>
+            <button id="load-more" class="button button-outline" type="button">显示更多</button>
+          </div>
+          <p id="search-note" class="search-note" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="changes-section" id="changes" aria-labelledby="changes-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">目录变更</p>
+          <h2 id="changes-title">版本记录</h2>
+          <p>同步时发现的新书、新文件版本、元数据修订与下架记录。这里只保留官方元数据与版本线索。</p>
+        </div>
+        <a class="text-link" href="data/changes.json" target="_blank" rel="noopener">完整变更 JSON ↗</a>
+      </div>
+      <div class="change-controls">
+        <label>事件类型
+          <select id="change-filter" aria-label="按事件类型筛选">
+            <option value="all">全部事件</option>
+            <option value="book_added">首次收录</option>
+            <option value="version_added">新官方版本</option>
+            <option value="version_backfilled">历史补录</option>
+            <option value="metadata_changed">元数据变化</option>
+            <option value="withdrawn">下架</option>
+            <option value="restored">恢复</option>
+          </select>
+        </label>
+        <label>搜索
+          <input id="change-search" type="search" placeholder="书名、资源 ID">
+        </label>
+        <button class="text-button" id="change-more" type="button" hidden>显示更多</button>
+      </div>
+      <div id="change-list" class="change-list"></div>
+    </section>
+
+    <section class="data-strip" id="data" aria-labelledby="data-title">
+      <div>
+        <p class="eyebrow">开放数据</p>
+        <h2 id="data-title">给程序读取的目录</h2>
+        <p>目录数据以 JSON 公开提供，包含官方分类顺序、教材元数据、文件地址与版本快照，不含 PDF 文件或任何登录信息。</p>
+      </div>
+      <div class="data-links">
+        <a href="data/catalog.json" target="_blank" rel="noopener"><strong>完整目录</strong><span>catalog.json ↗</span></a>
+        <a href="data/changes.json" target="_blank" rel="noopener"><strong>版本记录</strong><span>changes.json ↗</span></a>
+        <a href="llms.txt" target="_blank" rel="noopener"><strong>使用说明</strong><span>llms.txt ↗</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>
+        <strong>课本索引</strong>
+        <p>非官方项目。教材内容与文件版权归原权利人所有；本站只索引国家中小学智慧教育平台公开返回的目录与版本元数据，PDF 由官方提供。</p>
+      </div>
+      <p class="footer-meta"><span class="pulse-dot" aria-hidden="true"></span>最近同步 <time id="last-sync">加载中</time><br><span id="footer-sync"></span></p>
+    </div>
+  </footer>
+
+  <div id="batch-bar" class="batch-bar" role="region" aria-label="已选公开 PDF" hidden>
+    <div class="batch-info">
+      <strong id="batch-count">已选 0 本</strong>
+      <span id="batch-note" aria-live="polite">公开 PDF 会在新窗口打开。</span>
+    </div>
+    <div class="batch-actions">
+      <button id="batch-clear" class="batch-clear" type="button">清空</button>
+      <button id="batch-open" class="button button-primary batch-open" type="button">打开所选 PDF</button>
+    </div>
+  </div>
+
+  <dialog id="book-dialog" class="book-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-inner">
+      <button id="dialog-close" class="dialog-close" type="button" aria-label="关闭详情">×</button>
+      <div id="dialog-content"></div>
+    </div>
+  </dialog>
+
+  <script src="data/catalog.js"></script>
+  <script src="data/changes.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
