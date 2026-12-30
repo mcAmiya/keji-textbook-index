@@ -2,8 +2,8 @@ name: Sync metadata and publish site
 
 on:
   schedule:
-    # 自定义抓取时间：只改这一行 cron（UTC）。默认每天 00:17 / 06:17 / 12:17 / 18:17。
-    - cron: "17 */6 * * *"
+    # 自定义抓取时间：只改这一行 cron（UTC）。默认每天 00:17（北京时间 08:17）抓取一次。
+    - cron: "17 0 * * *"
   workflow_dispatch:
   push:
     branches: [main]
