@@ -7,14 +7,59 @@ import (
 	"strings"
 )
 
-const preferredPublicAssetHost = "r2-ndr.ykt.cbern.com.cn"
+// These are only a bootstrap/fallback used when the official runtime config
+// has not been fetched yet. Normal syncs replace them with host_public from
+// the official web_config.json.
+var defaultPublicAssetHosts = [...]string{
+	"https://r1-ndr.ykt.cbern.com.cn",
+	"https://r2-ndr.ykt.cbern.com.cn",
+	"https://r3-ndr.ykt.cbern.com.cn",
+}
 
-var legacyPublicAssetLinkPattern = regexp.MustCompile(`(?i)(https?://)r1-ndr\.ykt\.cbern\.com\.cn(:[0-9]+)?`)
+var officialPublicHostPattern = regexp.MustCompile(`^r[0-9]+-ndr\.ykt\.cbern\.com\.cn$`)
+var officialMirrorHostPattern = regexp.MustCompile(`^r[0-9]+-ndr(?:-private)?\.ykt\.cbern\.com\.cn$`)
 
-var officialPublicAssetHosts = [...]string{
-	"r1-ndr.ykt.cbern.com.cn",
-	"r2-ndr.ykt.cbern.com.cn",
-	"r3-ndr.ykt.cbern.com.cn",
+func defaultPublicHostList() []string {
+	return append([]string(nil), defaultPublicAssetHosts[:]...)
+}
+
+// normalizePublicAssetHosts accepts the comma-separated origins published in
+// the official web_config.json (or an already split list). Only official
+// public ndr origins are accepted; private/overseas/arbitrary hosts are
+// deliberately excluded because the public catalogue never carries credentials.
+func normalizePublicAssetHosts(raws []string) []string {
+	out := make([]string, 0, len(raws))
+	seen := make(map[string]bool)
+	for _, raw := range raws {
+		for _, piece := range strings.Split(raw, ",") {
+			piece = strings.TrimSpace(piece)
+			if piece == "" {
+				continue
+			}
+			u, err := url.Parse(piece)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+				continue
+			}
+			hostname := strings.ToLower(u.Hostname())
+			if !strings.HasSuffix(hostname, ".ykt.cbern.com.cn") || strings.Contains(hostname, "-private.") || !strings.Contains(hostname, "-ndr.") {
+				continue
+			}
+			origin := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
+			if seen[origin] {
+				continue
+			}
+			seen[origin] = true
+			out = append(out, origin)
+		}
+	}
+	return out
+}
+
+func effectivePublicAssetHosts(hosts []string) []string {
+	if normalized := normalizePublicAssetHosts(hosts); len(normalized) > 0 {
+		return normalized
+	}
+	return defaultPublicHostList()
 }
 
 // selectPDF chooses the source PDF item, falling back to the first PDF item.
@@ -37,7 +82,8 @@ func selectPDF(items []tiItem) (tiItem, bool) {
 }
 
 // publicAssetURL strips the "-private" marker from an official asset host.
-// The resulting URL is the stable public pointer stored in metadata.
+// It deliberately preserves the remaining public hostname: the official
+// runtime configuration decides which public node is currently preferred.
 func publicAssetURL(raw string) (string, bool) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
@@ -45,16 +91,14 @@ func publicAssetURL(raw string) (string, bool) {
 	}
 	u := *parsed
 	u.Host = strings.Replace(u.Host, "-private", "", 1)
-	normalizePublicAssetHost(&u)
 	return u.String(), true
 }
 
-// publicAssetURLs keeps every usable official PDF pointer. The official API
-// may list one or several storage URLs; for its r1/r2/r3 object-storage hosts
-// the same object is also published under the other two equivalent public
-// hostnames. Expanding those candidates here avoids baking a single edge node
-// into every reader. Other hosts are kept verbatim without inventing mirrors.
-func publicAssetURLs(raws []string) []string {
+// publicAssetURLs returns official public PDF pointers in the order published
+// by the official web_config.json host_public list. Other hosts are kept
+// verbatim without inventing mirrors. The list is deduplicated.
+func publicAssetURLs(raws []string, hosts []string) []string {
+	effective := effectivePublicAssetHosts(hosts)
 	out := make([]string, 0)
 	seen := make(map[string]bool)
 	for _, raw := range raws {
@@ -62,7 +106,7 @@ func publicAssetURLs(raws []string) []string {
 		if !ok {
 			continue
 		}
-		for _, candidate := range publicAssetMirrors(primary) {
+		for _, candidate := range publicAssetMirrors(primary, effective) {
 			if seen[candidate] {
 				continue
 			}
@@ -73,73 +117,86 @@ func publicAssetURLs(raws []string) []string {
 	return out
 }
 
-// publicAssetMirrors returns the primary URL followed by the other equivalent
-// public nodes. The original path, query, port and scheme are preserved.
-func publicAssetMirrors(primary string) []string {
+// publicAssetMirrors expands an official rN-ndr public pointer across the
+// configured public nodes, preserving its object path and query string.
+func publicAssetMirrors(primary string, hosts []string) []string {
 	parsed, err := url.Parse(strings.TrimSpace(primary))
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return []string{primary}
 	}
-	current := officialPublicAssetHostIndex(parsed.Hostname())
-	if current < 0 {
+	if !officialPublicHostPattern.MatchString(strings.ToLower(parsed.Hostname())) {
 		return []string{primary}
 	}
-	order := []int{current}
-	for i := 1; i < len(officialPublicAssetHosts); i++ {
-		order = append(order, (current+i)%len(officialPublicAssetHosts))
-	}
-	result := make([]string, 0, len(order))
-	for _, index := range order {
-		u := *parsed
-		host := officialPublicAssetHosts[index]
-		if port := parsed.Port(); port != "" {
-			host = net.JoinHostPort(host, port)
+	effective := effectivePublicAssetHosts(hosts)
+	result := make([]string, 0, len(effective))
+	for _, base := range effective {
+		configured, parseErr := url.Parse(base)
+		if parseErr != nil || configured.Hostname() == "" {
+			continue
 		}
-		u.Host = host
+		u := *parsed
+		u.Scheme = configured.Scheme
+		hostname := configured.Hostname()
+		if port := parsed.Port(); port != "" && configured.Port() == "" {
+			hostname = net.JoinHostPort(hostname, port)
+		}
+		u.Host = hostname
 		result = append(result, u.String())
+	}
+	if len(result) == 0 {
+		return []string{primary}
 	}
 	return result
 }
 
-func officialPublicAssetHostIndex(hostname string) int {
-	for index, host := range officialPublicAssetHosts {
-		if strings.EqualFold(hostname, host) {
-			return index
-		}
+// canonicalizeOfficialAssetURL removes a private marker if present and leaves
+// public r1/r2/r3 links untouched; the host-order policy belongs to sync and
+// the official config, not to state migration or change-log rewriting.
+func canonicalizeOfficialAssetURL(raw string) string {
+	public, ok := publicAssetURL(raw)
+	if !ok {
+		return raw
 	}
-	return -1
+	return public
 }
 
-// normalizePublicAssetHost moves links from the unavailable r1 public CDN
-// host to the working r2 mirror. Paths and query strings are preserved.
-func normalizePublicAssetHost(u *url.URL) bool {
-	if u == nil || !strings.EqualFold(u.Hostname(), "r1-ndr.ykt.cbern.com.cn") {
+// canonicalizeOfficialAssetURLOnHost keeps official objects stable on the
+// first host published by web_config.json. This avoids cover/metadata churn
+// when the official page hands different r1/r2/r3 mirror hosts to each user.
+func canonicalizeOfficialAssetURLOnHost(raw string, hosts []string) string {
+	public, ok := publicAssetURL(raw)
+	if !ok {
+		return raw
+	}
+	mirrors := publicAssetMirrors(public, hosts)
+	if len(mirrors) > 0 {
+		return mirrors[0]
+	}
+	return public
+}
+
+// sameOfficialAssetLocation reports whether two URLs address the same object
+// on an official CDN host. Mirror/private markers are transport detail.
+func sameOfficialAssetLocation(a, b string) bool {
+	a, b = strings.TrimSpace(a), strings.TrimSpace(b)
+	if a == b {
+		return true
+	}
+	left, leftErr := url.Parse(a)
+	right, rightErr := url.Parse(b)
+	if leftErr != nil || rightErr != nil {
 		return false
 	}
-	host := preferredPublicAssetHost
-	if port := u.Port(); port != "" {
-		host = net.JoinHostPort(host, port)
+	if !strings.EqualFold(left.Scheme, right.Scheme) || left.Port() != right.Port() {
+		return false
 	}
-	u.Host = host
-	return true
+	if !officialMirrorHostPattern.MatchString(strings.ToLower(left.Hostname())) ||
+		!officialMirrorHostPattern.MatchString(strings.ToLower(right.Hostname())) {
+		return false
+	}
+	return left.EscapedPath() == right.EscapedPath() && left.RawQuery == right.RawQuery
 }
 
-// canonicalizeOfficialAssetURL rewrites already-stored r1 links. Other hosts
-// and malformed/non-asset URLs are left untouched.
-func canonicalizeOfficialAssetURL(raw string) string {
-	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return raw
-	}
-	u := *parsed
-	if !normalizePublicAssetHost(&u) {
-		return raw
-	}
-	return u.String()
-}
-
-// canonicalizeOfficialAssetLinks rewrites r1 links embedded in human-readable
-// text such as historical backfill summaries.
 func canonicalizeOfficialAssetLinks(text string) string {
-	return legacyPublicAssetLinkPattern.ReplaceAllString(text, "${1}"+preferredPublicAssetHost+"${2}")
+	return text
 }

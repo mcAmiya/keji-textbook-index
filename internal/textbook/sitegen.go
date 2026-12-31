@@ -16,6 +16,7 @@ type PublicSite struct {
 	SchemaVersion int           `json:"schema_version"`
 	GeneratedAt   string        `json:"generated_at"`
 	Source        string        `json:"source"`
+	AssetHosts    []string      `json:"asset_hosts"`
 	Catalog       PublicCatalog `json:"catalog"`
 	Stats         PublicStats   `json:"stats"`
 	Taxonomy      *Taxonomy     `json:"taxonomy,omitempty"`
@@ -47,6 +48,7 @@ func publicSite(state State) PublicSite {
 		SchemaVersion: siteSchemaVersion,
 		GeneratedAt:   generated,
 		Source:        "https://basic.smartedu.cn/elecEdu",
+		AssetHosts:    effectivePublicAssetHosts(state.Catalog.AssetHosts),
 		Catalog: PublicCatalog{
 			ModuleVersion: state.Catalog.ModuleVersion,
 			Partitions:    state.Catalog.Partitions,
@@ -123,7 +125,8 @@ func aiManifest(site PublicSite) string {
 	fmt.Fprintf(&b, "## 给 AI / 程序读取\n\n")
 	fmt.Fprintf(&b, "- 完整目录 JSON：data/catalog.json；浏览器脚本：data/catalog.js（window.__BOOK_CATALOG__）。\n")
 	fmt.Fprintf(&b, "- 变更记录 JSON：data/changes.json；浏览器脚本：data/changes.js（window.__BOOK_CHANGES__）。\n")
-	fmt.Fprintf(&b, "- 顶层字段：schema_version、generated_at、source、catalog、stats、taxonomy、books。\n")
+	fmt.Fprintf(&b, "- 顶层字段：schema_version、generated_at、source、asset_hosts、catalog、stats、taxonomy、books。\n")
+	fmt.Fprintf(&b, "- asset_hosts：本次发布采用的官方公开 CDN 节点顺序：%s（从官方 web_config.json 的 host_public 读取，配置变化时随同步更新）。官方对登录用户会在 host_private 中随机选节点；公开静态站不带登录态，仅使用这里的公开节点随机探测并回退。\n", strings.Join(site.AssetHosts, " → "))
 	fmt.Fprintf(&b, "- books[]：id、active、first_seen_at、last_changed_at、metadata_updated_at、withdrawn_at、metadata、versions。\n")
 	fmt.Fprintf(&b, "- metadata：title、stage、grade、subject、edition、volume、special_education、school_year、publisher、isbn、official_page_url、official_pdf_url、official_pdf_urls（官方同内容镜像候选列表）、original_pdf_name、upstream_size、upstream_md5、upstream_updated_at、create_time、tags 等。缺失的官方标签统一为“未标注”。\n")
 	fmt.Fprintf(&b, "- versions[]：source_url、file_size、md5、upstream_updated_at、first_seen_at，以及可选的 origin（\"backfill\" 表示通过官方历史地址探测补录）。数组按发现先后排列，通常是旧版本→当前版本；它是官方文件身份记录，不是本地备份。旧地址是否仍可下载取决于官方，通常需要已登录的官方账号；部分对象只对本人账号可读。课迹网页不保存 PDF 或登录态，不能直接下载历史版本。\n")

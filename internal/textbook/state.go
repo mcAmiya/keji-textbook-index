@@ -93,6 +93,10 @@ type CatalogState struct {
 	Matched       int       `json:"matched"`
 	UpdatedAt     string    `json:"updated_at"`
 	Taxonomy      *Taxonomy `json:"taxonomy,omitempty"`
+	// AssetHosts is the official host_public rotation resolved during sync.
+	// It is kept in state so unchanged metadata can be normalized and served
+	// offline with the same host order as the signed public catalogue.
+	AssetHosts []string `json:"asset_hosts"`
 }
 
 type State struct {
@@ -235,13 +239,15 @@ func loadChangeLog(path string) (ChangeLog, error) {
 
 func normalizeState(state State) State {
 	out := state
+	out.Catalog.AssetHosts = normalizePublicAssetHosts(state.Catalog.AssetHosts)
+	hosts := out.Catalog.AssetHosts
 	out.Books = append([]Book(nil), state.Books...)
 	if out.Books == nil {
 		out.Books = []Book{}
 	}
 	sort.Slice(out.Books, func(i, j int) bool { return out.Books[i].ID < out.Books[j].ID })
 	for i := range out.Books {
-		out.Books[i].Metadata = canonicalizeMetadataURLs(out.Books[i].Metadata)
+		out.Books[i].Metadata = canonicalizeMetadataURLs(out.Books[i].Metadata, hosts)
 		out.Books[i].Versions = append([]Version(nil), out.Books[i].Versions...)
 		if out.Books[i].Versions == nil {
 			out.Books[i].Versions = []Version{}
@@ -263,23 +269,24 @@ func normalizeState(state State) State {
 	return out
 }
 
-func canonicalizeMetadataURLs(metadata Metadata) Metadata {
-	metadata.CoverURL = canonicalizeOfficialAssetURL(metadata.CoverURL)
+func canonicalizeMetadataURLs(metadata Metadata, hosts []string) Metadata {
+	metadata.CoverURL = canonicalizeOfficialAssetURLOnHost(metadata.CoverURL, hosts)
 	metadata.OfficialPDFURL = canonicalizeOfficialAssetURL(metadata.OfficialPDFURL)
-	metadata.OfficialPDFURLs = canonicalizeOfficialPDFURLs(metadata)
+	metadata.OfficialPDFURLs = canonicalizeOfficialPDFURLs(metadata, hosts)
+	if len(metadata.OfficialPDFURLs) > 0 {
+		metadata.OfficialPDFURL = metadata.OfficialPDFURLs[0]
+	}
 	return metadata
 }
 
-// canonicalizeOfficialPDFURLs keeps the primary URL first and makes legacy
-// states (which only had official_pdf_url) gain the complete official mirror
-// list. URLs already present in the list are canonicalized and deduplicated.
-func canonicalizeOfficialPDFURLs(metadata Metadata) []string {
+// canonicalizeOfficialPDFURLs uses the official host_public list stored in
+// state. Legacy states with only official_pdf_url gain the configured public
+// nodes; existing candidate lists are re-ordered to the official config order.
+func canonicalizeOfficialPDFURLs(metadata Metadata, hosts []string) []string {
 	raws := make([]string, 0, len(metadata.OfficialPDFURLs)+1)
-	if metadata.OfficialPDFURL != "" {
-		raws = append(raws, metadata.OfficialPDFURL)
-	}
 	raws = append(raws, metadata.OfficialPDFURLs...)
-	return publicAssetURLs(raws)
+	raws = append(raws, metadata.OfficialPDFURL)
+	return publicAssetURLs(raws, hosts)
 }
 
 func normalizeChangeLog(log ChangeLog) ChangeLog {
@@ -380,6 +387,10 @@ func stateNeedsRewrite(state State) bool {
 	if state.Books == nil {
 		return true
 	}
+	if state.Catalog.AssetHosts == nil {
+		return true
+	}
+	hosts := state.Catalog.AssetHosts
 	if t := state.Catalog.Taxonomy; t != nil {
 		if t.Stages == nil || t.StageSubjects == nil || t.StageEditions == nil {
 			return true
@@ -388,7 +399,7 @@ func stateNeedsRewrite(state State) bool {
 	for _, book := range state.Books {
 		if canonicalizeOfficialAssetURL(book.Metadata.CoverURL) != book.Metadata.CoverURL ||
 			canonicalizeOfficialAssetURL(book.Metadata.OfficialPDFURL) != book.Metadata.OfficialPDFURL ||
-			!reflect.DeepEqual(canonicalizeOfficialPDFURLs(book.Metadata), book.Metadata.OfficialPDFURLs) {
+			!reflect.DeepEqual(canonicalizeOfficialPDFURLs(book.Metadata, hosts), book.Metadata.OfficialPDFURLs) {
 			return true
 		}
 		if book.Versions == nil || book.Metadata.Tags == nil {
@@ -410,8 +421,12 @@ func metadataDiff(old, next Metadata) []FieldChange {
 	// Candidate ordering/availability is a transport detail, not a
 	// bibliographic metadata change. It is migrated silently by sync.
 	oldCopy.OfficialPDFURLs, nextCopy.OfficialPDFURLs = nil, nil
+	oldCopy.OfficialPDFURL, nextCopy.OfficialPDFURL = "", ""
+	pdfChanged := !samePDFCandidateSet(old, next)
 	if reflect.DeepEqual(oldCopy, nextCopy) {
-		return nil
+		if !pdfChanged {
+			return nil
+		}
 	}
 	var changes []FieldChange
 	add := func(field, a, b string) {
@@ -429,9 +444,13 @@ func metadataDiff(old, next Metadata) []FieldChange {
 	add("学年", old.SchoolYear, next.SchoolYear)
 	add("出版社", old.Publisher, next.Publisher)
 	add("ISBN", old.ISBN, next.ISBN)
-	add("封面", old.CoverURL, next.CoverURL)
+	if !sameOfficialAssetLocation(old.CoverURL, next.CoverURL) {
+		add("封面", old.CoverURL, next.CoverURL)
+	}
 	add("官方页面", old.OfficialPageURL, next.OfficialPageURL)
-	add("官方 PDF", old.OfficialPDFURL, next.OfficialPDFURL)
+	if pdfChanged {
+		add("官方 PDF", old.OfficialPDFURL, next.OfficialPDFURL)
+	}
 	add("原始文件名", old.OriginalPDFName, next.OriginalPDFName)
 	add("资源类型", old.ResourceType, next.ResourceType)
 	add("上游 MD5", old.MD5, next.MD5)
@@ -441,6 +460,33 @@ func metadataDiff(old, next Metadata) []FieldChange {
 	add("创建时间", old.CreateTime, next.CreateTime)
 	add("标签", joinTags(old.Tags), joinTags(next.Tags))
 	return changes
+}
+
+// samePDFCandidateSet ignores host order so an official CDN rotation does not
+// masquerade as a change to the textbook's bibliographic metadata.
+func samePDFCandidateSet(a, b Metadata) bool {
+	left := a.OfficialPDFURLs
+	if len(left) == 0 && a.OfficialPDFURL != "" {
+		left = []string{a.OfficialPDFURL}
+	}
+	right := b.OfficialPDFURLs
+	if len(right) == 0 && b.OfficialPDFURL != "" {
+		right = []string{b.OfficialPDFURL}
+	}
+	if len(left) != len(right) {
+		return false
+	}
+	seen := make(map[string]int, len(left))
+	for _, value := range left {
+		seen[value]++
+	}
+	for _, value := range right {
+		seen[value]--
+		if seen[value] < 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func normalizedTags(tags []TagValue) []TagValue {

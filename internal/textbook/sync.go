@@ -76,6 +76,17 @@ func Run(ctx context.Context, opts SyncOptions) (report *Report, err error) {
 	changes := normalizeChangeLog(loadedChanges)
 
 	client := NewClient()
+	hosts := effectivePublicAssetHosts(previous.Catalog.AssetHosts)
+	if cfg.WebConfigURL != "" {
+		fetchedHosts, hostErr := fetchPublicAssetHosts(ctx, client, cfg.WebConfigURL)
+		if hostErr != nil {
+			report.Warnings = append(report.Warnings, "官方节点配置获取失败，沿用上次的公开节点顺序: "+hostErr.Error())
+		} else {
+			hosts = fetchedHosts
+		}
+	}
+	cfg.PDFHosts = hosts
+
 	catalog, err := fetchCatalog(ctx, client, cfg)
 	if err != nil {
 		return report, err
@@ -225,6 +236,7 @@ func Run(ctx context.Context, opts SyncOptions) (report *Report, err error) {
 		Matched:       len(catalog.Matched),
 		UpdatedAt:     now,
 		Taxonomy:      taxonomy,
+		AssetHosts:    hosts,
 	}
 	next = normalizeState(next)
 	stateChanged := stateNeedsRewrite(loadedPrevious) || !stateContentEqual(previous, next)
@@ -253,7 +265,7 @@ func Run(ctx context.Context, opts SyncOptions) (report *Report, err error) {
 }
 
 func samePDFCandidates(a, b Metadata) bool {
-	return reflect.DeepEqual(canonicalizeOfficialPDFURLs(a), canonicalizeOfficialPDFURLs(b))
+	return a.OfficialPDFURL == b.OfficialPDFURL && reflect.DeepEqual(a.OfficialPDFURLs, b.OfficialPDFURLs)
 }
 
 func hasVersion(versions []Version, candidate Version) bool {
@@ -266,5 +278,7 @@ func hasVersion(versions []Version, candidate Version) bool {
 }
 
 func sameVersion(a, b Version) bool {
-	return a.SourceURL == strings.TrimSpace(b.SourceURL) && a.FileSize == b.FileSize && strings.EqualFold(a.MD5, b.MD5) && a.UpstreamUpdatedAt == b.UpstreamUpdatedAt
+	// A CDN mirror switch is not a new file version. File identity is the
+	// upstream object metadata; URLs are only transport locations.
+	return a.FileSize == b.FileSize && strings.EqualFold(a.MD5, b.MD5) && a.UpstreamUpdatedAt == b.UpstreamUpdatedAt
 }

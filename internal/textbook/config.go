@@ -11,12 +11,18 @@ import (
 // Config describes the public upstream endpoints and the textbook scope. Sync
 // is metadata-only; PDFs are never downloaded by the scheduled job.
 type Config struct {
-	CatalogVersionURL string    `json:"catalog_version_url"`
-	DetailURLTemplate string    `json:"detail_url_template"`
-	PageURLTemplate   string    `json:"page_url_template"`
-	TagTreeURL        string    `json:"tag_tree_url"`
-	Selection         Selection `json:"selection"`
-	Workers           int       `json:"workers,omitempty"`
+	CatalogVersionURL string `json:"catalog_version_url"`
+	DetailURLTemplate string `json:"detail_url_template"`
+	PageURLTemplate   string `json:"page_url_template"`
+	TagTreeURL        string `json:"tag_tree_url"`
+	// WebConfigURL is the official public runtime configuration that decides
+	// which CDN hostnames are currently in rotation.
+	WebConfigURL string    `json:"web_config_url,omitempty"`
+	Selection    Selection `json:"selection"`
+	Workers      int       `json:"workers,omitempty"`
+	// PDFHosts is resolved from WebConfigURL during a sync. It is a runtime
+	// value, never a handwritten preference in the repository config.
+	PDFHosts []string `json:"-"`
 }
 
 // Selection requires every tag and one of the resource types. The default
@@ -63,6 +69,11 @@ func (c Config) Validate() error {
 	if c.TagTreeURL != "" {
 		if err := validateHTTPURL(c.TagTreeURL); err != nil {
 			return fmt.Errorf("tag_tree_url: %w", err)
+		}
+	}
+	if c.WebConfigURL != "" {
+		if err := validateHTTPURL(c.WebConfigURL); err != nil {
+			return fmt.Errorf("web_config_url: %w", err)
 		}
 	}
 	if len(c.Selection.TagIDs) == 0 {
