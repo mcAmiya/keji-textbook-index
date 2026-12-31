@@ -57700,6 +57700,118 @@
       "version_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ffaba6c3-497d-47b0-b91a-784f43625507.pkg/pdf.pdf",
       "file_size": 10232131,
       "md5": "17dd07937fb29040e3fe7f2567f7106a"
+    },
+    {
+      "type": "metadata_changed",
+      "time": "2026-12-31T05:41:32Z",
+      "book_id": "12830537-3c8b-bc2a-822b-f915c0bfec60",
+      "title": "（根据2022年版课程标准修订）义务教育教科书•英语 三年级上册",
+      "summary": "官方元数据发生变化",
+      "changes": [
+        {
+          "field": "封面",
+          "old": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/12830537-3c8b-bc2a-822b-f915c0bfec60.pkg/thumbnails/重庆大学_1738822824851.png",
+          "new": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/12830537-3c8b-bc2a-822b-f915c0bfec60.pkg/thumbnails/%E9%87%8D%E5%BA%86%E5%A4%A7%E5%AD%A6_1738822824851.png"
+        }
+      ]
+    },
+    {
+      "type": "metadata_changed",
+      "time": "2026-12-31T05:41:32Z",
+      "book_id": "16cad98e-09ab-6d02-2e90-c2e1aba83da8",
+      "title": "（根据2022年版课程标准修订）义务教育教科书·英语 三年级上册",
+      "summary": "官方元数据发生变化",
+      "changes": [
+        {
+          "field": "封面",
+          "old": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/16cad98e-09ab-6d02-2e90-c2e1aba83da8.pkg/thumbnails/图片_004_05 (1)_1725934894400.png",
+          "new": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/16cad98e-09ab-6d02-2e90-c2e1aba83da8.pkg/thumbnails/%E5%9B%BE%E7%89%87_004_05%20%281%29_1725934894400.png"
+        }
+      ]
+    },
+    {
+      "type": "metadata_changed",
+      "time": "2026-12-31T05:41:32Z",
+      "book_id": "2c91510a-0f7f-4f21-af01-7244268b4140",
+      "title": "普通高中教科书·通用技术选择性必修9 创造力开发与技术发明",
+      "summary": "官方元数据发生变化",
+      "changes": [
+        {
+          "field": "封面",
+          "old": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/2c91510a-0f7f-4f21-af01-7244268b4140.pkg/thumbnails/选择性必修9 创造力开发与技术发明.jpg",
+          "new": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/2c91510a-0f7f-4f21-af01-7244268b4140.pkg/thumbnails/%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE9%20%E5%88%9B%E9%80%A0%E5%8A%9B%E5%BC%80%E5%8F%91%E4%B8%8E%E6%8A%80%E6%9C%AF%E5%8F%91%E6%98%8E.jpg"
+        }
+      ]
+    },
+    {
+      "type": "metadata_changed",
+      "time": "2026-12-31T05:41:32Z",
+      "book_id": "48fcaecd-0239-4f26-86e9-9c12572878e9",
+      "title": "（根据2022年版课程标准修订）义务教育教科书·科学七年级下册",
+      "summary": "官方元数据发生变化",
+      "changes": [
+        {
+          "field": "封面",
+          "old": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/48fcaecd-0239-4f26-86e9-9c12572878e9.pkg/thumbnails/科学七下_1739936341333.png",
+          "new": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/48fcaecd-0239-4f26-86e9-9c12572878e9.pkg/thumbnails/%E7%A7%91%E5%AD%A6%E4%B8%83%E4%B8%8B_1739936341333.png"
+        }
+      ]
+    },
+    {
+      "type": "metadata_changed",
+      "time": "2026-12-31T05:41:32Z",
+      "book_id": "543c961c-45ba-1129-3a01-54418c76f691",
+      "title": "（根据2022年版课程标准修订）义务教育教科书·英语·三年级上册",
+      "summary": "官方元数据发生变化",
+      "changes": [
+        {
+          "field": "封面",
+          "old": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/543c961c-45ba-1129-3a01-54418c76f691.pkg/thumbnails/辽宁师大_1738822842973.png",
+          "new": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/543c961c-45ba-1129-3a01-54418c76f691.pkg/thumbnails/%E8%BE%BD%E5%AE%81%E5%B8%88%E5%A4%A7_1738822842973.png"
+        }
+      ]
+    },
+    {
+      "type": "metadata_changed",
+      "time": "2026-12-31T05:41:32Z",
+      "book_id": "7fae5a2e-2a81-440f-bef9-e9ec7f105cc1",
+      "title": "普通高中教科书·通用技术选择性必修6 智能家居应用设计",
+      "summary": "官方元数据发生变化",
+      "changes": [
+        {
+          "field": "封面",
+          "old": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/7fae5a2e-2a81-440f-bef9-e9ec7f105cc1.pkg/thumbnails/选择性必修6 智能家居应用设计.png",
+          "new": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/7fae5a2e-2a81-440f-bef9-e9ec7f105cc1.pkg/thumbnails/%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE6%20%E6%99%BA%E8%83%BD%E5%AE%B6%E5%B1%85%E5%BA%94%E7%94%A8%E8%AE%BE%E8%AE%A1.png"
+        }
+      ]
+    },
+    {
+      "type": "metadata_changed",
+      "time": "2026-12-31T05:41:32Z",
+      "book_id": "9db8a2f1-24ff-4771-84e5-2af07778aaa9",
+      "title": "普通高中教科书·音乐选择性必修4 戏剧表演",
+      "summary": "官方元数据发生变化",
+      "changes": [
+        {
+          "field": "封面",
+          "old": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/9db8a2f1-24ff-4771-84e5-2af07778aaa9.pkg/thumbnails/选修4.png",
+          "new": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/9db8a2f1-24ff-4771-84e5-2af07778aaa9.pkg/thumbnails/%E9%80%89%E4%BF%AE4.png"
+        }
+      ]
+    },
+    {
+      "type": "metadata_changed",
+      "time": "2026-12-31T05:41:32Z",
+      "book_id": "c6b9cff5-5e13-bcc2-00b5-394a624b3650",
+      "title": "（根据2022年版课程标准修订）义务教育教科书  英语 三年级上册",
+      "summary": "官方元数据发生变化",
+      "changes": [
+        {
+          "field": "封面",
+          "old": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/c6b9cff5-5e13-bcc2-00b5-394a624b3650.pkg/thumbnails/image (8)_1726626885215.png",
+          "new": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/c6b9cff5-5e13-bcc2-00b5-394a624b3650.pkg/thumbnails/image%20%288%29_1726626885215.png"
+        }
+      ]
     }
   ]
 }

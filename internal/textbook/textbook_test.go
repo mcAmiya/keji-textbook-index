@@ -151,6 +151,28 @@ func TestPublicAssetURLUsesWorkingMirror(t *testing.T) {
 	}
 }
 
+func TestPublicAssetURLsKeepsOfficialMirrorCandidates(t *testing.T) {
+	const (
+		r1 = "https://r1-ndr.ykt.cbern.com.cn"
+		r2 = "https://r2-ndr.ykt.cbern.com.cn"
+		r3 = "https://r3-ndr.ykt.cbern.com.cn"
+	)
+	got := publicAssetURLs([]string{
+		"https://r1-ndr-private.ykt.cbern.com.cn/edu_product/a.pdf?x=1",
+		r2 + "/edu_product/a.pdf?x=1",
+	})
+	want := []string{r2 + "/edu_product/a.pdf?x=1", r3 + "/edu_product/a.pdf?x=1", r1 + "/edu_product/a.pdf?x=1"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("official candidates = %v, want %v", got, want)
+	}
+	if got := publicAssetURLs([]string{"https://r3-ndr.ykt.cbern.com.cn/edu_product/a.pdf"}); len(got) != 3 {
+		t.Fatalf("r3 should also expose three official candidates: %v", got)
+	}
+	if got := publicAssetURLs([]string{"https://example.test/edu_product/a.pdf"}); !reflect.DeepEqual(got, []string{"https://example.test/edu_product/a.pdf"}) {
+		t.Fatalf("non-official hosts must not gain invented mirrors: %v", got)
+	}
+}
+
 func TestNormalizeMetadataUsesTagDimensionsAndOfficialFields(t *testing.T) {
 	cfg := Config{PageURLTemplate: "https://basic.smartedu.cn/tchMaterial/detail?contentId={id}"}
 	entry := catalogEntry{ID: bookAID, Title: "目录标题", ResourceTypeCode: "assets_document", TagList: []catalogTag{{TagID: electronicTagID}}}
@@ -193,6 +215,10 @@ func TestNormalizeMetadataUsesTagDimensionsAndOfficialFields(t *testing.T) {
 	wantURL := "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/" + bookAID + ".pkg/9787107336676_%E4%B9%A6.pdf"
 	if meta.OfficialPDFURL != wantURL {
 		t.Fatalf("official PDF URL = %q, want %q", meta.OfficialPDFURL, wantURL)
+	}
+	wantCandidates := []string{wantURL, strings.Replace(wantURL, "r2-ndr", "r3-ndr", 1), strings.Replace(wantURL, "r2-ndr", "r1-ndr", 1)}
+	if !reflect.DeepEqual(meta.OfficialPDFURLs, wantCandidates) {
+		t.Fatalf("official PDF candidates = %v, want %v", meta.OfficialPDFURLs, wantCandidates)
 	}
 	if meta.OfficialPageURL != "https://basic.smartedu.cn/tchMaterial/detail?contentId="+bookAID {
 		t.Fatalf("official page URL = %q", meta.OfficialPageURL)
@@ -267,6 +293,9 @@ func TestStoredR1LinksAreCanonicalizedWithoutChangingIdentity(t *testing.T) {
 	if book.Metadata.CoverURL != r2+"/cover.jpg" || book.Metadata.OfficialPDFURL != r2+"/assets/a.pkg/current.pdf" {
 		t.Fatalf("metadata URLs were not migrated: %+v", book.Metadata)
 	}
+	if got := book.Metadata.OfficialPDFURLs; len(got) != 3 || got[0] != r2+"/assets/a.pkg/current.pdf" || got[1] != "https://r3-ndr.ykt.cbern.com.cn/assets/a.pkg/current.pdf" || got[2] != r1+"/assets/a.pkg/current.pdf" {
+		t.Fatalf("official PDF candidates were not migrated: %v", got)
+	}
 	for i, version := range book.Versions {
 		if !strings.HasPrefix(version.SourceURL, r2+"/") || strings.Contains(version.SourceURL, "r1-ndr.") {
 			t.Fatalf("version[%d] was not migrated: %q", i, version.SourceURL)
@@ -291,13 +320,25 @@ func TestStoredR1LinksAreCanonicalizedWithoutChangingIdentity(t *testing.T) {
 	if err := generateSite(rawState, rawChanges, dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"data/catalog.json", "data/catalog.js", "data/changes.json", "data/changes.js", "llms.txt"} {
+	for _, name := range []string{"data/changes.json", "data/changes.js", "llms.txt"} {
 		raw, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if strings.Contains(string(raw), r1) {
 			t.Errorf("generated %s still contains r1 host", name)
+		}
+	}
+	for _, name := range []string{"data/catalog.json", "data/catalog.js"} {
+		raw, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), `"official_pdf_url":"`+r1) {
+			t.Errorf("generated %s still uses r1 as the primary PDF URL", name)
+		}
+		if !strings.Contains(string(raw), "r3-ndr.ykt.cbern.com.cn/assets/a.pkg/current.pdf") {
+			t.Errorf("generated %s lacks the r3 candidate", name)
 		}
 	}
 	rawCatalog, _ := os.ReadFile(filepath.Join(dir, "data", "catalog.json"))
@@ -334,6 +375,11 @@ func TestMetadataDiffIgnoresUpstreamTimestampAndTagOrder(t *testing.T) {
 	same.Tags = []TagValue{{DimensionID: "a", Name: "一"}, {DimensionID: "b", Name: "二"}}
 	if diff := metadataDiff(base, same); len(diff) != 0 {
 		t.Fatalf("timestamp/tag order alone should not be metadata changes: %+v", diff)
+	}
+	withCandidates := base
+	withCandidates.OfficialPDFURLs = []string{"https://r2-ndr.ykt.cbern.com.cn/a.pdf", "https://r3-ndr.ykt.cbern.com.cn/a.pdf"}
+	if diff := metadataDiff(base, withCandidates); len(diff) != 0 {
+		t.Fatalf("mirror candidates alone must not emit a metadata change event: %+v", diff)
 	}
 	changed := same
 	changed.Title = "新书名"

@@ -3,6 +3,7 @@ package textbook
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -170,6 +171,11 @@ func Run(ctx context.Context, opts SyncOptions) (report *Report, err error) {
 			report.Counts.MetadataChanged++
 			report.Books = append(report.Books, BookChange{ID: id, Title: meta.Title, Action: "metadata_changed"})
 			newEvents = append(newEvents, ChangeEvent{Type: "metadata_changed", Time: now, BookID: id, Title: meta.Title, Summary: "官方元数据发生变化", Changes: diff})
+		} else if !samePDFCandidates(book.Metadata, meta) {
+			// Update transport candidates without posing as a change to the
+			// official bibliographic metadata or touching metadata timestamps.
+			book.Metadata = meta
+			changedBook = true
 		}
 		if !hasVersion(book.Versions, version) {
 			book.Versions = append(book.Versions, version)
@@ -244,6 +250,10 @@ func Run(ctx context.Context, opts SyncOptions) (report *Report, err error) {
 	report.Changed = stateChanged || len(newEvents) > 0 || changesNeedRewrite
 	report.Success = len(report.Failures) == 0
 	return report, nil
+}
+
+func samePDFCandidates(a, b Metadata) bool {
+	return reflect.DeepEqual(canonicalizeOfficialPDFURLs(a), canonicalizeOfficialPDFURLs(b))
 }
 
 func hasVersion(versions []Version, candidate Version) bool {

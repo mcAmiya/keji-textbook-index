@@ -29,19 +29,22 @@ type TagValue struct {
 // Metadata is the normalised, upstream-provided description of one book.
 // FileSize and MD5 describe the current PDF; no file is downloaded by sync.
 type Metadata struct {
-	Title             string     `json:"title"`
-	Stage             string     `json:"stage"`
-	Grade             string     `json:"grade"`
-	Subject           string     `json:"subject"`
-	Edition           string     `json:"edition"`
-	Volume            string     `json:"volume"`
-	SpecialEducation  string     `json:"special_education"`
-	SchoolYear        string     `json:"school_year"`
-	Publisher         string     `json:"publisher"`
-	ISBN              string     `json:"isbn"`
-	CoverURL          string     `json:"cover_url"`
-	OfficialPageURL   string     `json:"official_page_url"`
-	OfficialPDFURL    string     `json:"official_pdf_url"`
+	Title            string `json:"title"`
+	Stage            string `json:"stage"`
+	Grade            string `json:"grade"`
+	Subject          string `json:"subject"`
+	Edition          string `json:"edition"`
+	Volume           string `json:"volume"`
+	SpecialEducation string `json:"special_education"`
+	SchoolYear       string `json:"school_year"`
+	Publisher        string `json:"publisher"`
+	ISBN             string `json:"isbn"`
+	CoverURL         string `json:"cover_url"`
+	OfficialPageURL  string `json:"official_page_url"`
+	OfficialPDFURL   string `json:"official_pdf_url"`
+	// OfficialPDFURLs lists equivalent official public PDF pointers. Readers
+	// can rotate/fallback between them when one official edge node fails.
+	OfficialPDFURLs   []string   `json:"official_pdf_urls"`
 	OriginalPDFName   string     `json:"original_pdf_name"`
 	ResourceType      string     `json:"resource_type"`
 	FileSize          int64      `json:"upstream_size"`
@@ -263,7 +266,20 @@ func normalizeState(state State) State {
 func canonicalizeMetadataURLs(metadata Metadata) Metadata {
 	metadata.CoverURL = canonicalizeOfficialAssetURL(metadata.CoverURL)
 	metadata.OfficialPDFURL = canonicalizeOfficialAssetURL(metadata.OfficialPDFURL)
+	metadata.OfficialPDFURLs = canonicalizeOfficialPDFURLs(metadata)
 	return metadata
+}
+
+// canonicalizeOfficialPDFURLs keeps the primary URL first and makes legacy
+// states (which only had official_pdf_url) gain the complete official mirror
+// list. URLs already present in the list are canonicalized and deduplicated.
+func canonicalizeOfficialPDFURLs(metadata Metadata) []string {
+	raws := make([]string, 0, len(metadata.OfficialPDFURLs)+1)
+	if metadata.OfficialPDFURL != "" {
+		raws = append(raws, metadata.OfficialPDFURL)
+	}
+	raws = append(raws, metadata.OfficialPDFURLs...)
+	return publicAssetURLs(raws)
 }
 
 func normalizeChangeLog(log ChangeLog) ChangeLog {
@@ -371,7 +387,8 @@ func stateNeedsRewrite(state State) bool {
 	}
 	for _, book := range state.Books {
 		if canonicalizeOfficialAssetURL(book.Metadata.CoverURL) != book.Metadata.CoverURL ||
-			canonicalizeOfficialAssetURL(book.Metadata.OfficialPDFURL) != book.Metadata.OfficialPDFURL {
+			canonicalizeOfficialAssetURL(book.Metadata.OfficialPDFURL) != book.Metadata.OfficialPDFURL ||
+			!reflect.DeepEqual(canonicalizeOfficialPDFURLs(book.Metadata), book.Metadata.OfficialPDFURLs) {
 			return true
 		}
 		if book.Versions == nil || book.Metadata.Tags == nil {
@@ -390,6 +407,9 @@ func metadataDiff(old, next Metadata) []FieldChange {
 	oldCopy, nextCopy := old, next
 	oldCopy.UpstreamUpdatedAt, nextCopy.UpstreamUpdatedAt = "", ""
 	oldCopy.Tags, nextCopy.Tags = normalizedTags(old.Tags), normalizedTags(next.Tags)
+	// Candidate ordering/availability is a transport detail, not a
+	// bibliographic metadata change. It is migrated silently by sync.
+	oldCopy.OfficialPDFURLs, nextCopy.OfficialPDFURLs = nil, nil
 	if reflect.DeepEqual(oldCopy, nextCopy) {
 		return nil
 	}

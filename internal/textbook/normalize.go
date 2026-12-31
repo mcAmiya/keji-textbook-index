@@ -99,12 +99,10 @@ func normalizeMetadata(entry catalogEntry, detail detailPayload, pdf tiItem, cfg
 		}
 	}
 
+	pdfURLs := publicAssetURLs(pdf.Storages)
 	officialURL := ""
-	for _, raw := range pdf.Storages {
-		if public, ok := publicAssetURL(raw); ok {
-			officialURL = public
-			break
-		}
+	if len(pdfURLs) > 0 {
+		officialURL = pdfURLs[0]
 	}
 	originalName := ""
 	parsed, err := url.Parse(officialURL)
@@ -133,6 +131,7 @@ func normalizeMetadata(entry catalogEntry, detail detailPayload, pdf tiItem, cfg
 		CoverURL:          cover,
 		OfficialPageURL:   strings.ReplaceAll(cfg.PageURLTemplate, "{id}", entry.ID),
 		OfficialPDFURL:    officialURL,
+		OfficialPDFURLs:   pdfURLs,
 		OriginalPDFName:   originalName,
 		ResourceType:      resourceType,
 		FileSize:          pdf.Size,
