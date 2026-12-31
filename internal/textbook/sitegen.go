@@ -38,6 +38,7 @@ type PublicStats struct {
 }
 
 func publicSite(state State) PublicSite {
+	state = normalizeState(state)
 	generated := state.Catalog.UpdatedAt
 	if generated == "" {
 		generated = time.Now().UTC().Format(time.RFC3339)
@@ -71,6 +72,8 @@ func publicSite(state State) PublicSite {
 // generateSite writes deterministic data files. The human UI assets are static
 // files maintained in site/ and are not rewritten here.
 func generateSite(state State, changes ChangeLog, siteDir string) error {
+	state = normalizeState(state)
+	changes = normalizeChangeLog(changes)
 	dataDir := filepath.Join(siteDir, "data")
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return fmt.Errorf("create site data directory: %w", err)

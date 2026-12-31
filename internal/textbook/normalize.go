@@ -94,7 +94,7 @@ func normalizeMetadata(entry catalogEntry, detail detailPayload, pdf tiItem, cfg
 	cover := ""
 	for _, raw := range detail.CustomProperties.Thumbnails {
 		if err := validateHTTPURL(raw); err == nil {
-			cover = raw
+			cover = canonicalizeOfficialAssetURL(raw)
 			break
 		}
 	}

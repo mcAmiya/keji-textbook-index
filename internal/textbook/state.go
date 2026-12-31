@@ -238,9 +238,13 @@ func normalizeState(state State) State {
 	}
 	sort.Slice(out.Books, func(i, j int) bool { return out.Books[i].ID < out.Books[j].ID })
 	for i := range out.Books {
+		out.Books[i].Metadata = canonicalizeMetadataURLs(out.Books[i].Metadata)
 		out.Books[i].Versions = append([]Version(nil), out.Books[i].Versions...)
 		if out.Books[i].Versions == nil {
 			out.Books[i].Versions = []Version{}
+		}
+		for j := range out.Books[i].Versions {
+			out.Books[i].Versions[j].SourceURL = canonicalizeOfficialAssetURL(out.Books[i].Versions[j].SourceURL)
 		}
 		if out.Books[i].Metadata.Tags == nil {
 			out.Books[i].Metadata.Tags = []TagValue{}
@@ -254,6 +258,36 @@ func normalizeState(state State) State {
 		out.Catalog.Taxonomy = &t
 	}
 	return out
+}
+
+func canonicalizeMetadataURLs(metadata Metadata) Metadata {
+	metadata.CoverURL = canonicalizeOfficialAssetURL(metadata.CoverURL)
+	metadata.OfficialPDFURL = canonicalizeOfficialAssetURL(metadata.OfficialPDFURL)
+	return metadata
+}
+
+func normalizeChangeLog(log ChangeLog) ChangeLog {
+	out := log
+	out.Events = append([]ChangeEvent(nil), log.Events...)
+	for i := range out.Events {
+		out.Events[i].VersionURL = canonicalizeOfficialAssetURL(out.Events[i].VersionURL)
+		out.Events[i].Summary = canonicalizeOfficialAssetLinks(out.Events[i].Summary)
+		if len(out.Events[i].Changes) > 0 {
+			out.Events[i].Changes = append([]FieldChange(nil), out.Events[i].Changes...)
+			for j := range out.Events[i].Changes {
+				change := &out.Events[i].Changes[j]
+				if change.Field == "封面" || change.Field == "官方 PDF" {
+					change.Old = canonicalizeOfficialAssetURL(change.Old)
+					change.New = canonicalizeOfficialAssetURL(change.New)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func changeLogNeedsRewrite(log ChangeLog) bool {
+	return !reflect.DeepEqual(log, normalizeChangeLog(log))
 }
 
 func nonNilStrings(in []string) []string {
@@ -336,8 +370,17 @@ func stateNeedsRewrite(state State) bool {
 		}
 	}
 	for _, book := range state.Books {
+		if canonicalizeOfficialAssetURL(book.Metadata.CoverURL) != book.Metadata.CoverURL ||
+			canonicalizeOfficialAssetURL(book.Metadata.OfficialPDFURL) != book.Metadata.OfficialPDFURL {
+			return true
+		}
 		if book.Versions == nil || book.Metadata.Tags == nil {
 			return true
+		}
+		for _, version := range book.Versions {
+			if canonicalizeOfficialAssetURL(version.SourceURL) != version.SourceURL {
+				return true
+			}
 		}
 	}
 	return false

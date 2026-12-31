@@ -127,14 +127,17 @@ func TestParseTaxonomyKeepsOfficialOrderAndStageScope(t *testing.T) {
 	}
 }
 
-func TestPublicAssetURLStripsOnlyPrivateHostMarker(t *testing.T) {
+func TestPublicAssetURLUsesWorkingMirror(t *testing.T) {
 	tests := []struct {
 		raw  string
 		want string
 		ok   bool
 	}{
-		{"https://r1-ndr-private.ykt.cbern.com.cn/edu_product/a.pdf", "https://r1-ndr.ykt.cbern.com.cn/edu_product/a.pdf", true},
-		{"https://r1-ndr.ykt.cbern.com.cn/edu_product/a.pdf", "https://r1-ndr.ykt.cbern.com.cn/edu_product/a.pdf", true},
+		{"https://r1-ndr-private.ykt.cbern.com.cn/edu_product/a.pdf?x=1", "https://r2-ndr.ykt.cbern.com.cn/edu_product/a.pdf?x=1", true},
+		{"https://r1-ndr.ykt.cbern.com.cn/edu_product/a.pdf", "https://r2-ndr.ykt.cbern.com.cn/edu_product/a.pdf", true},
+		{"https://r1-ndr.ykt.cbern.com.cn:8443/edu_product/a.pdf", "https://r2-ndr.ykt.cbern.com.cn:8443/edu_product/a.pdf", true},
+		{"https://r2-ndr.ykt.cbern.com.cn/edu_product/a.pdf", "https://r2-ndr.ykt.cbern.com.cn/edu_product/a.pdf", true},
+		{"https://r3-ndr.ykt.cbern.com.cn/edu_product/a.pdf", "https://r3-ndr.ykt.cbern.com.cn/edu_product/a.pdf", true},
 		{" http://example.test/private/a.pdf ", "http://example.test/private/a.pdf", true},
 		{"ftp://example.test/a.pdf", "", false},
 		{"/relative/a.pdf", "", false},
@@ -187,7 +190,7 @@ func TestNormalizeMetadataUsesTagDimensionsAndOfficialFields(t *testing.T) {
 	if meta.ISBN != "9787107336676" || meta.OriginalPDFName != "9787107336676_书.pdf" {
 		t.Fatalf("derived name fields = %q / %q", meta.ISBN, meta.OriginalPDFName)
 	}
-	wantURL := "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/" + bookAID + ".pkg/9787107336676_%E4%B9%A6.pdf"
+	wantURL := "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/" + bookAID + ".pkg/9787107336676_%E4%B9%A6.pdf"
 	if meta.OfficialPDFURL != wantURL {
 		t.Fatalf("official PDF URL = %q, want %q", meta.OfficialPDFURL, wantURL)
 	}
@@ -210,6 +213,100 @@ func TestNormalizeMetadataUsesTagDimensionsAndOfficialFields(t *testing.T) {
 		if i > 0 && (meta.Tags[i-1].DimensionID > tag.DimensionID || (meta.Tags[i-1].DimensionID == tag.DimensionID && meta.Tags[i-1].Name > tag.Name)) {
 			t.Fatalf("tags are not deterministic: %+v", meta.Tags)
 		}
+	}
+}
+
+func TestNormalizeMetadataCanonicalizesMirrorCover(t *testing.T) {
+	cfg := Config{PageURLTemplate: "https://basic.smartedu.cn/tchMaterial/detail?contentId={id}"}
+	entry := catalogEntry{ID: bookAID, Title: "封面测试", ResourceTypeCode: "assets_document"}
+	detail := detailPayload{ID: bookAID, Title: "封面测试"}
+	detail.CustomProperties.Thumbnails = []string{
+		"https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/" + bookAID + ".pkg/cover.jpg",
+	}
+	pdf := tiItem{Format: "pdf", IsSource: true, Size: 10, MD5: md5A1, Storages: []string{"https://r1-ndr.ykt.cbern.com.cn/edu_product/a.pdf"}}
+	meta := normalizeMetadata(entry, detail, pdf, cfg)
+	if meta.CoverURL != "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/"+bookAID+".pkg/cover.jpg" {
+		t.Fatalf("cover URL = %q, want working r2 mirror", meta.CoverURL)
+	}
+	if !strings.HasPrefix(meta.OfficialPDFURL, "https://r2-ndr.ykt.cbern.com.cn/") {
+		t.Fatalf("PDF URL = %q, want working r2 mirror", meta.OfficialPDFURL)
+	}
+}
+
+func TestStoredR1LinksAreCanonicalizedWithoutChangingIdentity(t *testing.T) {
+	const r1 = "https://r1-ndr.ykt.cbern.com.cn"
+	const r2 = "https://r2-ndr.ykt.cbern.com.cn"
+	rawState := State{
+		SchemaVersion: stateSchemaVersion,
+		Catalog:       CatalogState{UpdatedAt: "2026-12-31T00:00:00Z"},
+		Books: []Book{{
+			ID: bookAID, Active: true,
+			Metadata: Metadata{
+				Title: "旧状态", CoverURL: r1 + "/cover.jpg", OfficialPDFURL: r1 + "/assets/a.pkg/current.pdf",
+			},
+			Versions: []Version{
+				{SourceURL: r1 + "/assets_document/a.pkg/old.pdf", FileSize: 10, MD5: md5A1},
+				{SourceURL: r1 + "/assets/a.pkg/current.pdf", FileSize: 20, MD5: md5B1},
+			},
+		}},
+	}
+	rawChanges := ChangeLog{SchemaVersion: changesSchemaVersion, Events: []ChangeEvent{{
+		Type: "version_added", BookID: bookAID, VersionURL: r1 + "/assets/a.pkg/current.pdf",
+		Summary: "补录历史官方快照：" + r1 + "/assets_document/a.pkg/old.pdf",
+		Changes: []FieldChange{{Field: "官方 PDF", Old: r1 + "/old.pdf", New: r1 + "/new.pdf"}},
+	}}}
+	if !stateNeedsRewrite(rawState) || !changeLogNeedsRewrite(rawChanges) {
+		t.Fatal("legacy r1 state/change log should require a storage rewrite")
+	}
+	state := normalizeState(rawState)
+	changes := normalizeChangeLog(rawChanges)
+	if stateNeedsRewrite(state) || changeLogNeedsRewrite(changes) {
+		t.Fatal("canonical state/change log should not require another rewrite")
+	}
+	book := state.Books[0]
+	if book.Metadata.CoverURL != r2+"/cover.jpg" || book.Metadata.OfficialPDFURL != r2+"/assets/a.pkg/current.pdf" {
+		t.Fatalf("metadata URLs were not migrated: %+v", book.Metadata)
+	}
+	for i, version := range book.Versions {
+		if !strings.HasPrefix(version.SourceURL, r2+"/") || strings.Contains(version.SourceURL, "r1-ndr.") {
+			t.Fatalf("version[%d] was not migrated: %q", i, version.SourceURL)
+		}
+	}
+	if len(state.Books[0].Versions) != 2 || book.Versions[0].MD5 != md5A1 || book.Versions[1].MD5 != md5B1 {
+		t.Fatal("URL normalization changed version identity/order")
+	}
+	event := changes.Events[0]
+	if !strings.HasPrefix(event.VersionURL, r2+"/") || !strings.HasPrefix(event.Changes[0].Old, r2+"/") || !strings.HasPrefix(event.Changes[0].New, r2+"/") {
+		t.Fatalf("change log URLs were not migrated: %+v", event)
+	}
+	if strings.Contains(event.Summary, r1) || !strings.Contains(event.Summary, r2+"/assets_document/a.pkg/old.pdf") {
+		t.Fatalf("change summary URL was not migrated: %q", event.Summary)
+	}
+	// The original in-memory values must not be mutated as a side effect.
+	if rawState.Books[0].Metadata.OfficialPDFURL != r1+"/assets/a.pkg/current.pdf" || rawChanges.Events[0].VersionURL != r1+"/assets/a.pkg/current.pdf" {
+		t.Fatal("normalization mutated its input")
+	}
+
+	dir := t.TempDir()
+	if err := generateSite(rawState, rawChanges, dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"data/catalog.json", "data/catalog.js", "data/changes.json", "data/changes.js", "llms.txt"} {
+		raw, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), r1) {
+			t.Errorf("generated %s still contains r1 host", name)
+		}
+	}
+	rawCatalog, _ := os.ReadFile(filepath.Join(dir, "data", "catalog.json"))
+	var site PublicSite
+	if err := json.Unmarshal(rawCatalog, &site); err != nil {
+		t.Fatal(err)
+	}
+	if site.Stats.ActiveBooks != 1 || site.Stats.VersionSnapshots != 2 || len(site.Books[0].Versions) != 2 {
+		t.Fatalf("normalization changed catalogue statistics/identity: %+v", site.Stats)
 	}
 }
 

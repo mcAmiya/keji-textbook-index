@@ -63,14 +63,16 @@ func Run(ctx context.Context, opts SyncOptions) (report *Report, err error) {
 	if err != nil {
 		return report, err
 	}
-	previous, err := loadState(opts.StatePath)
+	loadedPrevious, err := loadState(opts.StatePath)
 	if err != nil {
 		return report, err
 	}
-	changes, err := loadChangeLog(opts.ChangesPath)
+	loadedChanges, err := loadChangeLog(opts.ChangesPath)
 	if err != nil {
 		return report, err
 	}
+	previous := normalizeState(loadedPrevious)
+	changes := normalizeChangeLog(loadedChanges)
 
 	client := NewClient()
 	catalog, err := fetchCatalog(ctx, client, cfg)
@@ -219,7 +221,8 @@ func Run(ctx context.Context, opts SyncOptions) (report *Report, err error) {
 		Taxonomy:      taxonomy,
 	}
 	next = normalizeState(next)
-	stateChanged := stateNeedsRewrite(previous) || !stateContentEqual(previous, next)
+	stateChanged := stateNeedsRewrite(loadedPrevious) || !stateContentEqual(previous, next)
+	changesNeedRewrite := changeLogNeedsRewrite(loadedChanges)
 	if len(newEvents) > 0 {
 		changes.Events = append(changes.Events, newEvents...)
 	}
@@ -228,7 +231,7 @@ func Run(ctx context.Context, opts SyncOptions) (report *Report, err error) {
 			return report, err
 		}
 	}
-	if len(newEvents) > 0 {
+	if len(newEvents) > 0 || changesNeedRewrite {
 		if err := writeJSONFile(opts.ChangesPath, changes); err != nil {
 			return report, err
 		}
@@ -238,7 +241,7 @@ func Run(ctx context.Context, opts SyncOptions) (report *Report, err error) {
 			return report, err
 		}
 	}
-	report.Changed = stateChanged || len(newEvents) > 0
+	report.Changed = stateChanged || len(newEvents) > 0 || changesNeedRewrite
 	report.Success = len(report.Failures) == 0
 	return report, nil
 }
