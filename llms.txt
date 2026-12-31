@@ -2,14 +2,15 @@
 
 > 国家中小学智慧教育平台电子教材的公开目录与版本索引。本站不托管、不镜像、不备份 PDF；每个版本只记录官方地址、大小与官方 MD5。
 
-更新时间：2026-12-31T05:41:32Z（UTC）
+更新时间：2026-12-31T09:51:58Z（UTC）
 范围：官方电子教材标签下的 assets_document PDF。收录 2586 本，其中在架 2586 本、历史下架 0 本；官方文件总大小约 195.3 GiB；已观察版本快照 5770 个。
 
 ## 给 AI / 程序读取
 
 - 完整目录 JSON：data/catalog.json；浏览器脚本：data/catalog.js（window.__BOOK_CATALOG__）。
 - 变更记录 JSON：data/changes.json；浏览器脚本：data/changes.js（window.__BOOK_CHANGES__）。
-- 顶层字段：schema_version、generated_at、source、catalog、stats、taxonomy、books。
+- 顶层字段：schema_version、generated_at、source、asset_hosts、catalog、stats、taxonomy、books。
+- asset_hosts：本次发布采用的官方公开 CDN 节点顺序：https://r1-ndr.ykt.cbern.com.cn → https://r2-ndr.ykt.cbern.com.cn → https://r3-ndr.ykt.cbern.com.cn（从官方 web_config.json 的 host_public 读取，配置变化时随同步更新）。官方对登录用户会在 host_private 中随机选节点；公开静态站不带登录态，仅使用这里的公开节点随机探测并回退。
 - books[]：id、active、first_seen_at、last_changed_at、metadata_updated_at、withdrawn_at、metadata、versions。
 - metadata：title、stage、grade、subject、edition、volume、special_education、school_year、publisher、isbn、official_page_url、official_pdf_url、official_pdf_urls（官方同内容镜像候选列表）、original_pdf_name、upstream_size、upstream_md5、upstream_updated_at、create_time、tags 等。缺失的官方标签统一为“未标注”。
 - versions[]：source_url、file_size、md5、upstream_updated_at、first_seen_at，以及可选的 origin（"backfill" 表示通过官方历史地址探测补录）。数组按发现先后排列，通常是旧版本→当前版本；它是官方文件身份记录，不是本地备份。旧地址是否仍可下载取决于官方，通常需要已登录的官方账号；部分对象只对本人账号可读。课迹网页不保存 PDF 或登录态，不能直接下载历史版本。
