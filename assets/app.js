@@ -424,7 +424,7 @@
     if (!win) return null;
     try {
       win.opener = null;
-      win.document.write("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>正在连接官方 PDF</title></head><body style=\"margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f3ee;color:#173c31;font:16px/1.7 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;text-align:center;padding:24px\"><div><div style=\"font:700 22px/1.5 'Songti SC','Noto Serif SC',serif;margin-bottom:8px\">正在连接官方 PDF 线路…</div><div>连接成功后会自动打开，请稍候</div></div></body></html>");
+      win.document.write("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\"><title>正在连接官方 PDF</title></head><body style=\"margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f3ee;color:#173c31;font:16px/1.7 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;text-align:center;padding:24px\"><div><div style=\"font:700 22px/1.5 'Songti SC','Noto Serif SC',serif;margin-bottom:8px\">正在连接官方 PDF 线路…</div><div>连接成功后会自动打开，请稍候</div></div></body></html>");
       win.document.close();
     } catch (_) {
       /* If the browser disallows writing, the tab will simply navigate later. */
@@ -545,8 +545,8 @@
       </div>
       <div class="book-row-actions">
         <span class="status ${book.active ? "status-active" : "status-withdrawn"}">${book.active ? "在架" : "已下架"}</span>
-        ${official ? `<a class="row-link" href="${esc(official)}" target="_blank" rel="noopener">官方页面 ↗</a>` : ""}
-        ${canOpenPDF ? `<a class="row-link row-pdf" href="${esc(officialPDF)}" target="_blank" rel="noopener" data-open-public-pdf="${esc(book.id)}">打开公开 PDF ↗</a>` : ""}
+    ${official ? `<a class="row-link" href="${esc(official)}" target="_blank" rel="noopener noreferrer">官方页面 ↗</a>` : ""}
+    ${canOpenPDF ? `<a class="row-link row-pdf" href="${esc(officialPDF)}" target="_blank" rel="noopener noreferrer" data-open-public-pdf="${esc(book.id)}">打开公开 PDF ↗</a>` : ""}
         <button class="row-detail" type="button" data-open-book="${esc(book.id)}">查看详情 →</button>
       </div>
     </article>`;
@@ -621,7 +621,7 @@
         </div>
         <div class="version-actions">
           <span>${isCurrent ? "当前快照" : `历史快照 · 第 ${version._versionIndex} 个版本`}</span>
-          ${isCurrent && canOpenPDF && url ? `<a href="${esc(url)}" target="_blank" rel="noopener" data-open-public-pdf="${esc(book.id)}">打开公开 PDF ↗</a>` : `<span class="version-private">${book.active ? "仅保存元数据" : "当前未公开"}</span>`}
+          ${isCurrent && canOpenPDF && url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-open-public-pdf="${esc(book.id)}">打开公开 PDF ↗</a>` : `<span class="version-private">${book.active ? "仅保存元数据" : "当前未公开"}</span>`}
         </div>
       </div>`;
     }).join("");
@@ -635,8 +635,8 @@
       </div>
       <dl class="detail-grid">${rows}</dl>
       <div class="detail-actions">
-        ${officialPage ? `<a class="button button-primary" href="${esc(officialPage)}" target="_blank" rel="noopener">打开官方页面 ↗</a>` : ""}
-        ${canOpenPDF && officialPDF ? `<a class="button button-outline" href="${esc(officialPDF)}" target="_blank" rel="noopener" data-open-public-pdf="${esc(book.id)}">打开公开 PDF ↗</a>` : ""}
+        ${officialPage ? `<a class="button button-primary" href="${esc(officialPage)}" target="_blank" rel="noopener noreferrer">打开官方页面 ↗</a>` : ""}
+        ${canOpenPDF && officialPDF ? `<a class="button button-outline" href="${esc(officialPDF)}" target="_blank" rel="noopener noreferrer" data-open-public-pdf="${esc(book.id)}">打开公开 PDF ↗</a>` : ""}
         <button class="button button-outline" type="button" data-copy-id="${esc(book.id)}">复制资源 ID</button>
       </div>
       <h3 class="detail-section-title">官方版本快照 <small>${versions.length} 个 · 按当前版本优先排列</small></h3>
