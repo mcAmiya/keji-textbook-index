@@ -134,6 +134,6 @@ func aiManifest(site PublicSite) string {
 	fmt.Fprintf(&b, "## 使用建议\n\n")
 	fmt.Fprintf(&b, "1. 找书：按 stage → subject → edition 过滤在架教材（active=true），不要用字符串猜字段。\n")
 	fmt.Fprintf(&b, "2. 引用：优先给出 official_page_url，不把 upstream_md5 或 upstream_size 当作已验证的本地哈希。\n")
-	fmt.Fprintf(&b, "3. 取文件：现行公开 PDF 使用 metadata.official_pdf_url（首选官方地址），或从 metadata.official_pdf_urls 的全部官方同内容地址中挑选；网页端会随机选路并在连接失败时提示重试其他节点。历史对象不能从本站公开页面下载：公开静态页面无法安全代持或代签你的官方登录态，部分历史文件也只对本人账号可读。请用课藏在本机向官方按需取回：https://github.com/mcAmiya/kecang-textbook-vault 。课藏只消费本站发布的签名元数据，不重复抓官方目录；它用官方 App 扫码，由你的电脑直连官方下载，凭据和 PDF 都只留在本机，不上传到本站或仓库。\n")
+	fmt.Fprintf(&b, "3. 取文件：现行公开 PDF 使用 metadata.official_pdf_url（首选官方地址），或从 metadata.official_pdf_urls 的全部官方同内容地址中挑选；网页端会随机选路并在连接失败时提示重试其他节点。官方 CDN 会对带第三方 Referer 的请求返回 403，因此网页打开 PDF 时使用 no-referrer，不把本站地址作为来源页发送。历史对象不能从本站公开页面下载：公开静态页面无法安全代持或代签你的官方登录态，部分历史文件也只对本人账号可读。请用课藏在本机向官方按需取回：https://github.com/mcAmiya/kecang-textbook-vault 。课藏只消费本站发布的签名元数据，不重复抓官方目录；它用官方 App 扫码，由你的电脑直连官方下载，凭据和 PDF 都只留在本机，不上传到本站或仓库。\n")
 	return b.String()
 }
