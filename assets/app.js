@@ -98,6 +98,9 @@
   const changeState = { type: "all", query: "", visible: CHANGE_PAGE_SIZE };
   const selection = new Set();
   let batchFeedback = "";
+  let batchOpening = false;
+  let toastTimer = 0;
+  const PDF_PROBE_TIMEOUT_MS = 3000;
   let sessionPanelOpen = false;
 
   function safeUrl(value) {
@@ -355,12 +358,170 @@
     return [meta.grade, meta.volume].filter((value) => value && value !== "未标注");
   }
 
+  // official_pdf_urls is the full set of equivalent official public pointers.
+  // Fall back to the primary URL so older cached pages/data keep working.
+  function publicPDFCandidates(meta) {
+    const out = [];
+    const seen = new Set();
+    const raw = [];
+    if (meta && meta.official_pdf_url) raw.push(meta.official_pdf_url);
+    if (meta && Array.isArray(meta.official_pdf_urls)) raw.push(...meta.official_pdf_urls);
+    for (const item of raw) {
+      const url = safeUrl(item);
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      out.push(url);
+    }
+    return out;
+  }
+
+  function shuffled(items) {
+    const copy = items.slice();
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  function publicPDFHostLabel(url) {
+    try { return new URL(url).hostname.split(".")[0]; } catch (_) { return "官方线路"; }
+  }
+
+  function hideSiteToast() {
+    window.clearTimeout(toastTimer);
+    const toast = byId("site-toast");
+    if (toast) {
+      toast.hidden = true;
+      toast.textContent = "";
+    }
+  }
+
+  function showSiteToast(message, options = {}) {
+    const host = options.host || document.body;
+    let toast = byId("site-toast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "site-toast";
+      toast.setAttribute("role", "status");
+      toast.setAttribute("aria-live", "polite");
+    }
+    if (toast.parentElement !== host) host.appendChild(toast);
+    toast.className = `site-toast${options.error ? " is-error" : ""}`;
+    toast.textContent = message;
+    toast.hidden = false;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => { toast.hidden = true; }, options.duration || 7200);
+  }
+
+  function openPDFPlaceholder() {
+    let win = null;
+    try {
+      win = window.open("about:blank", "_blank");
+    } catch (_) {
+      win = null;
+    }
+    if (!win) return null;
+    try {
+      win.opener = null;
+      win.document.write("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>正在连接官方 PDF</title></head><body style=\"margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f3ee;color:#173c31;font:16px/1.7 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;text-align:center;padding:24px\"><div><div style=\"font:700 22px/1.5 'Songti SC','Noto Serif SC',serif;margin-bottom:8px\">正在连接官方 PDF 线路…</div><div>连接成功后会自动打开，请稍候</div></div></body></html>");
+      win.document.close();
+    } catch (_) {
+      /* If the browser disallows writing, the tab will simply navigate later. */
+    }
+    return win;
+  }
+
+  // A cross-origin opaque response hides the HTTP status code, so this is a
+  // reachability check, not an HTTP status check: any completed response counts
+  // as reachable; DNS/connection failures, TLS failures and timeouts reject.
+  function probePublicPDF(url, timeoutMs) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(ok);
+      };
+      const timer = window.setTimeout(() => {
+        if (controller) controller.abort();
+        finish(false);
+      }, timeoutMs || PDF_PROBE_TIMEOUT_MS);
+      try {
+        fetch(url, {
+          method: "HEAD",
+          mode: "no-cors",
+          cache: "no-store",
+          credentials: "omit",
+          redirect: "follow",
+          referrerPolicy: "no-referrer",
+          signal: controller ? controller.signal : undefined,
+        }).then(() => finish(true), () => finish(false));
+      } catch (_) {
+        finish(false);
+      }
+    });
+  }
+
+  async function loadReachablePDF(meta, win, timeoutMs) {
+    const order = shuffled(publicPDFCandidates(meta));
+    const tried = [];
+    for (const url of order) {
+      tried.push(url);
+      const reachable = await probePublicPDF(url, timeoutMs);
+      if (!reachable) continue;
+      if (win && !win.closed) {
+        try {
+          win.location.replace(url);
+          return { opened: true, url, tried };
+        } catch (_) {
+          return { opened: false, tried };
+        }
+      }
+      return { opened: false, tried };
+    }
+    return { opened: false, tried };
+  }
+
+  function triedNodesText(urls) {
+    return urls.map(publicPDFHostLabel).join(" → ");
+  }
+
+  function publicPDFFailureMessage(meta, tried) {
+    const nodes = tried.length ? `（已尝试 ${triedNodesText(tried)} 官方线路）` : "";
+    return `暂时无法连接《${meta.title || "这本教材"}》的官方 PDF${nodes}。请检查当前网络后重试，或先打开官方页面。`;
+  }
+
+  async function openPublicPDF(book) {
+    const meta = book.metadata || {};
+    const candidates = publicPDFCandidates(meta);
+    if (!candidates.length) {
+      showSiteToast("这本书暂时没有可用的公开 PDF 地址。", { error: true });
+      return;
+    }
+    const pending = openPDFPlaceholder();
+    if (!pending) {
+      showSiteToast("浏览器拦截了新窗口。请允许本页弹窗后重试，或右键复制链接手动打开。", { host: document.body, error: true });
+      return;
+    }
+    const result = await loadReachablePDF(meta, pending, PDF_PROBE_TIMEOUT_MS);
+    if (result.opened) {
+      hideSiteToast();
+      return;
+    }
+    try { if (!pending.closed) pending.close(); } catch (_) { /* noop */ }
+    const host = byId("book-dialog") && byId("book-dialog").open ? byId("book-dialog") : document.body;
+    showSiteToast(publicPDFFailureMessage(meta, result.tried), { host, error: true, duration: 9000 });
+  }
+
   function rowHTML(book) {
     const meta = book.metadata;
     const cover = safeUrl(meta.cover_url);
     const official = safeUrl(meta.official_page_url);
     const officialPDF = safeUrl(meta.official_pdf_url);
-    const canOpenPDF = book.active && Boolean(officialPDF);
+    const canOpenPDF = book.active && publicPDFCandidates(meta).length > 0;
     const versionCount = (book.versions || []).length;
     const pieces = tagPieces(meta);
     return `<article class="book-row${selection.has(book.id) ? " selected" : ""}" data-id="${esc(book.id)}">
@@ -385,7 +546,7 @@
       <div class="book-row-actions">
         <span class="status ${book.active ? "status-active" : "status-withdrawn"}">${book.active ? "在架" : "已下架"}</span>
         ${official ? `<a class="row-link" href="${esc(official)}" target="_blank" rel="noopener">官方页面 ↗</a>` : ""}
-        ${canOpenPDF ? `<a class="row-link row-pdf" href="${esc(officialPDF)}" target="_blank" rel="noopener">打开公开 PDF ↗</a>` : ""}
+        ${canOpenPDF ? `<a class="row-link row-pdf" href="${esc(officialPDF)}" target="_blank" rel="noopener" data-open-public-pdf="${esc(book.id)}">打开公开 PDF ↗</a>` : ""}
         <button class="row-detail" type="button" data-open-book="${esc(book.id)}">查看详情 →</button>
       </div>
     </article>`;
@@ -433,6 +594,7 @@
     const cover = safeUrl(meta.cover_url);
     const officialPage = safeUrl(meta.official_page_url);
     const officialPDF = safeUrl(meta.official_pdf_url);
+    const canOpenPDF = book.active && publicPDFCandidates(meta).length > 0;
     const versions = versionOrder(book);
     const field = (label, value, wide = false) => `<div class="detail-field${wide ? " wide" : ""}"><dt>${esc(label)}</dt><dd>${esc(value || "未标注")}</dd></div>`;
     const rows = [
@@ -459,7 +621,7 @@
         </div>
         <div class="version-actions">
           <span>${isCurrent ? "当前快照" : `历史快照 · 第 ${version._versionIndex} 个版本`}</span>
-          ${isCurrent && url ? `<a href="${esc(url)}" target="_blank" rel="noopener">打开公开 PDF ↗</a>` : `<span class="version-private">${book.active ? "仅保存元数据" : "当前未公开"}</span>`}
+          ${isCurrent && canOpenPDF && url ? `<a href="${esc(url)}" target="_blank" rel="noopener" data-open-public-pdf="${esc(book.id)}">打开公开 PDF ↗</a>` : `<span class="version-private">${book.active ? "仅保存元数据" : "当前未公开"}</span>`}
         </div>
       </div>`;
     }).join("");
@@ -474,7 +636,7 @@
       <dl class="detail-grid">${rows}</dl>
       <div class="detail-actions">
         ${officialPage ? `<a class="button button-primary" href="${esc(officialPage)}" target="_blank" rel="noopener">打开官方页面 ↗</a>` : ""}
-        ${book.active && officialPDF ? `<a class="button button-outline" href="${esc(officialPDF)}" target="_blank" rel="noopener">打开公开 PDF ↗</a>` : ""}
+        ${canOpenPDF && officialPDF ? `<a class="button button-outline" href="${esc(officialPDF)}" target="_blank" rel="noopener" data-open-public-pdf="${esc(book.id)}">打开公开 PDF ↗</a>` : ""}
         <button class="button button-outline" type="button" data-copy-id="${esc(book.id)}">复制资源 ID</button>
       </div>
       <h3 class="detail-section-title">官方版本快照 <small>${versions.length} 个 · 按当前版本优先排列</small></h3>
@@ -567,36 +729,59 @@
     if (count === 0 && sessionPanelOpen) setSelectionPanelOpen(false);
     document.body.classList.toggle("has-batch", count > 0);
     byId("batch-count").textContent = `已选 ${count} 本`;
-    byId("batch-open").disabled = count === 0;
-    byId("batch-open").textContent = `打开所选 PDF（${count}）`;
+    byId("batch-open").disabled = count === 0 || batchOpening;
+    byId("batch-open").textContent = batchOpening ? "正在检查官方线路…" : `打开所选 PDF（${count}）`;
     byId("batch-note").textContent = batchFeedback || `将在新窗口打开当前公开的官方 PDF，一次最多 ${MAX_BATCH} 本。`;
     byId("batch-review-count").textContent = String(count);
     byId("selection-panel-count").textContent = `共 ${count} 项`;
     renderSelectionPanel();
   }
 
-  function openSelectedPDFs() {
-    const chosen = books.filter((book) => selection.has(book.id) && book.active && safeUrl(book.metadata.official_pdf_url));
-    let opened = 0;
-    let blocked = 0;
-    for (const book of chosen) {
-      const win = window.open(safeUrl(book.metadata.official_pdf_url), "_blank");
-      if (win) {
-        win.opener = null;
-        opened += 1;
-      } else {
-        blocked += 1;
-      }
+  async function openSelectedPDFs() {
+    if (batchOpening) return;
+    const chosen = books.filter((book) => selection.has(book.id) && book.active && publicPDFCandidates(book.metadata).length > 0);
+    if (!chosen.length) {
+      batchFeedback = "当前选择没有可打开的公开 PDF。";
+      updateBatchBar();
+      return;
     }
-    batchFeedback = blocked
-      ? `已打开 ${opened} 个；浏览器拦截了 ${blocked} 个。请允许本页弹窗后重试，或逐个点“打开公开 PDF”。`
-      : `已请求在新窗口打开 ${opened} 个官方 PDF；若浏览器没有自动保存，请在打开的页面中保存。`;
-    updateBatchBar();
+    // Create every tab synchronously inside the click so the browser's popup
+    // permission applies. Each tab then probes/replaces its own location.
+    const tasks = chosen.map((book) => ({ book, win: openPDFPlaceholder() }));
+    const blockedTasks = tasks.filter((task) => !task.win);
+    const liveTasks = tasks.filter((task) => task.win);
+    batchOpening = true;
+    batchFeedback = "";
+    try {
+      updateBatchBar();
+      const results = await Promise.all(liveTasks.map(async (task) => ({ task, result: await loadReachablePDF(task.book.metadata, task.win, PDF_PROBE_TIMEOUT_MS) })));
+      const succeeded = results.filter((item) => item.result.opened);
+      const failed = results.filter((item) => !item.result.opened);
+      for (const item of failed) {
+        try { if (item.task.win && !item.task.win.closed) item.task.win.close(); } catch (_) { /* noop */ }
+      }
+      const parts = [];
+      if (succeeded.length) parts.push(`已打开 ${succeeded.length} 个公开 PDF`);
+      if (failed.length) {
+        const titles = failed.slice(0, 2).map((item) => `《${item.task.book.metadata.title || "未命名教材"}》`).join("、");
+        const more = failed.length > 2 ? `等 ${failed.length} 本` : "";
+        parts.push(`${titles}${more} 已尝试所有官方线路仍无法连接`);
+      }
+      if (blockedTasks.length) parts.push(`浏览器拦截了 ${blockedTasks.length} 个新窗口`);
+      batchFeedback = parts.join("；") + "。";
+      if (failed.length || blockedTasks.length) {
+        showSiteToast(`${batchFeedback}${blockedTasks.length ? "请允许本页弹窗后重试。" : "请检查当前网络后重试，或稍后逐个重试。"}`, { error: true, duration: 9000 });
+      }
+    } finally {
+      batchOpening = false;
+      updateBatchBar();
+    }
   }
 
   function openBook(id) {
     const book = bookIndex.get(id);
     if (!book) return;
+    hideSiteToast();
     byId("dialog-content").innerHTML = detailHTML(book);
     const dialog = byId("book-dialog");
     if (typeof dialog.showModal === "function") dialog.showModal(); else dialog.setAttribute("open", "");
@@ -774,6 +959,14 @@
       updateBatchBar();
     });
     byId("book-list").addEventListener("click", (event) => {
+      const pdf = event.target.closest("[data-open-public-pdf]");
+      if (pdf) {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        const book = bookIndex.get(pdf.dataset.openPublicPdf);
+        if (book && book.active) void openPublicPDF(book);
+        return;
+      }
       const target = event.target.closest("[data-open-book]");
       if (target) openBook(target.dataset.openBook);
     });
@@ -785,6 +978,14 @@
       }
     }, true);
     byId("dialog-content").addEventListener("click", async (event) => {
+      const pdf = event.target.closest("[data-open-public-pdf]");
+      if (pdf) {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        const book = bookIndex.get(pdf.dataset.openPublicPdf);
+        if (book && book.active) void openPublicPDF(book);
+        return;
+      }
       const target = event.target.closest("[data-copy-id]");
       if (!target) return;
       try {

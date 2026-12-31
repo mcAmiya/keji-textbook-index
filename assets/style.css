@@ -917,3 +917,36 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
   html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
+
+/* Public-PDF route feedback. This is appended to <body> for the directory and
+   to the open top-layer dialog when the user is reading book details. */
+.site-toast {
+  position: fixed;
+  z-index: 100;
+  top: 84px;
+  left: 50%;
+  width: max-content;
+  max-width: min(720px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 12px 18px;
+  border: 1px solid rgba(232, 193, 122, .55);
+  border-radius: 12px;
+  background: #123c31;
+  color: #fffdf5;
+  box-shadow: 0 16px 42px rgba(8, 28, 22, .28);
+  font-size: .86rem;
+  line-height: 1.65;
+  letter-spacing: .01em;
+  text-align: left;
+  pointer-events: none;
+}
+.site-toast[hidden] { display: none; }
+.site-toast.is-error { border-color: #e6b0a2; background: #632c23; color: #fff8f4; }
+html[data-theme="dark"] .site-toast { border-color: rgba(232, 193, 122, .42); background: #213d33; color: #fbf4e5; }
+html[data-theme="dark"] .site-toast.is-error { border-color: #bb7b6c; background: #4b251e; color: #fff3ec; }
+.book-dialog .site-toast { z-index: 5; top: auto; bottom: 24px; }
+@media (max-width: 700px) {
+  .site-toast { top: 90px; left: 12px; right: 12px; width: auto; max-width: none; transform: none; padding: 10px 13px; font-size: .78rem; line-height: 1.6; }
+  .book-dialog .site-toast { top: auto; bottom: 16px; left: 50%; right: auto; width: max-content; max-width: calc(100vw - 24px); transform: translateX(-50%); }
+}
