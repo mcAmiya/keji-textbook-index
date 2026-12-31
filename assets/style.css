@@ -564,7 +564,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
 .change-title { margin: 0; font-size: .86rem; font-weight: 700; line-height: 1.5; }
 .change-summary { margin: 4px 0 0; color: var(--muted); font-size: .76rem; line-height: 1.65; overflow-wrap: anywhere; }
 .change-diffs { margin: 6px 0 0; padding-left: 17px; color: var(--muted); font-size: .72rem; }
-.change-diffs li { margin: 2px 0; }
+.change-diffs li { margin: 2px 0; overflow-wrap: anywhere; }
 .change-time { color: var(--faint); font-size: .7rem; text-align: right; white-space: nowrap; }
 .change-more { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 0 2px; border-top: 1px solid var(--line-soft); }
 .change-more[hidden] { display: none; }
