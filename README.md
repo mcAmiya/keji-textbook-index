@@ -22,7 +22,7 @@
 一句话：**课迹负责“找书”，课藏负责“把书拿回电脑”。**
 
 - **课迹（本仓库）**：纯静态的公开目录，打开网页就能用；现行公开 PDF 直接打开，不接触你的官方账号。
-- **[课藏](https://github.com/mcAmiya/kecang-textbook-vault)**：课迹的本地取回搭档。读取课迹发布的签名目录，用官方 App 扫码后向官方取回公开版或历史版，支持 Windows、macOS、Linux；只提醒更新，不偷偷替换程序。
+- **[课藏](https://github.com/mcAmiya/kecang-textbook-vault)**：课迹的本地取回搭档。读取课迹发布的签名目录，用官方 App 扫码后向官方取回公开版或历史版，支持 Windows、macOS、Linux；发现新版可一键下载、校验并替换重启，失败保留旧版本。
 
 ## 项目怎么组成
 
@@ -209,3 +209,9 @@ go run ./cmd/textbook-sync build -site ../keji-site -out dist \
 - 教材版权归原出版机构和平台所有。本项目只提供公开元数据索引与官方入口，不代表官方认可或合作；使用和分享时请遵守平台条款及所在地法律。
 
 提交遵循 Conventional Commits；自动同步提交使用 `chore(catalog): refresh textbook metadata`，自动发布网页使用 `chore(site): publish compiled catalogue`。
+
+## 许可证
+
+本项目以 **GNU General Public License v3.0（GPL-3.0-only）** 发布，完整条款见 [LICENSE](LICENSE)。修改、分发或部署衍生版本时，请遵守 GPLv3 的源码提供与相同许可证要求。
+
+教材内容、官方平台名称与标识、第三方素材不因本项目采用 GPLv3 而被重新授权，仍归各自权利人所有；本项目为非官方索引，与平台方无隶属或合作关系。
